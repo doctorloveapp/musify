@@ -2,8 +2,8 @@
   "schema_version": 1,
   "repository": "gokadzev/Musify",
   "branch": "master",
-  "baseline_commit": "8126f0c1b95b260c5b7d30cbdd240425ed63ec20",
-  "baseline_note": "Revisionato manualmente il 15 novembre 2026: 3 file monitorati, patch JS difensive e selezione automatica mirata per 11.6.2. Dettagli: docs/upstream-reviews/2026-11-15.md. Nessun merge integrale né cambio dei default autoplay/filtri.",
+  "baseline_commit": "d07aca8d924aea9c69ff4f0a16c7a13fc093489c",
+  "baseline_note": "Revisionato manualmente il 30 novembre 2026: modifiche applicative non urgenti, valutate e rinviate a una futura release. Nessun cambiamento nei pacchetti YouTube o nei client. Baseline di revisione, non di porting: nessuna patch applicativa integrata in questa operazione.",
   "watched_paths": [
     "packages/youtube_explode_dart/lib/",
     "packages/youtube_music_explode_dart/lib/",
