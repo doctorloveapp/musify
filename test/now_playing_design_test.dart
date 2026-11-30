@@ -23,6 +23,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/theme/app_themes.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
+import 'package:musify/widgets/song_bar.dart';
 import 'package:rxdart/rxdart.dart';
 
 class _PreviewAudioPlayer extends AudioPlayer {
@@ -390,6 +391,63 @@ void main() {
     expect(glassButton(l10n.queue), findsOneWidget);
     expect(glassButton(l10n.likedSongs), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'player overflow is aligned with close and shares the song menu',
+    (tester) async {
+      await mount(tester);
+      final menu = find.descendant(
+        of: find.byType(SongMenuButton),
+        matching: find.byType(PlayerGlassButton),
+      );
+      final close = glassButton(
+        MaterialLocalizations.of(tester.element(find.byType(NowPlayingPage)))
+            .closeButtonTooltip,
+      );
+      expect(tester.getCenter(menu).dy, tester.getCenter(close).dy);
+      expect(
+        tester.getCenter(menu).dx,
+        greaterThan(tester.getCenter(close).dx),
+      );
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text("Vai all'album"), findsOneWidget);
+      expect(find.text('Riproduci successivo'), findsNothing);
+      expect(find.text('Rimuovi dalla playlist'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('player local overflow hides album, artist and offline actions', (
+    tester,
+  ) async {
+    await mount(tester);
+    handler.mediaItem.add(
+      metadata.copyWith(
+        extras: {
+          ...metadata.extras!,
+          'ytid': 'local:preview',
+          'source': 'local-device',
+        },
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(
+      find.descendant(
+        of: find.byType(SongMenuButton),
+        matching: find.byType(PlayerGlassButton),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(NowPlayingPage)),
+    )!;
+    expect(find.text(l10n.goToAlbum), findsNothing);
+    expect(find.text(l10n.goToArtist), findsNothing);
+    expect(find.text(l10n.makeOffline), findsNothing);
+    expect(find.text(l10n.addToPlaylist), findsOneWidget);
   });
 
   testWidgets(

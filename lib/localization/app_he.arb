@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "מעבר לאלבום",
+  "albumUnavailable": "אין אלבום זמין לשיר הזה",
   "about": "אודות האפליקציה",
   "accentChangeMsg": "צבע ההדגשה עודכן בהצלחה",
   "accentColor": "צבע הדגשה",

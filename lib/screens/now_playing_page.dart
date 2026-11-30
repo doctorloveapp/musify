@@ -24,6 +24,7 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/now_playing/bottom_actions_row.dart';
@@ -31,6 +32,7 @@ import 'package:musify/widgets/now_playing/now_playing_artwork.dart';
 import 'package:musify/widgets/now_playing/now_playing_controls.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
 import 'package:musify/widgets/queue_list_view.dart';
+import 'package:musify/widgets/song_bar.dart';
 
 class NowPlayingPage extends StatefulWidget {
   const NowPlayingPage({super.key});
@@ -140,7 +142,25 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ],
             ),
           ),
-          const SizedBox(width: 48),
+          StreamBuilder<MediaItem?>(
+            initialData: audioHandler.mediaItem.valueOrNull,
+            stream: audioHandler.mediaItem,
+            builder: (context, snapshot) {
+              final item = snapshot.data;
+              if (item == null || item.extras?['isRadio'] == true)
+                return const SizedBox(width: 48);
+              final song = mediaItemToMap(item);
+              return SongMenuButton(
+                key: ValueKey(song['ytid']),
+                song: song,
+                player: true,
+                isCurrent: () => mediaItemMatchesSong(
+                  audioHandler.mediaItem.valueOrNull,
+                  song,
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

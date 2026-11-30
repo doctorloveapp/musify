@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "アルバムを開く",
+  "albumUnavailable": "この曲のアルバムは利用できません",
   "about": "アプリについて",
   "accentChangeMsg": "アクセントカラーを変更しました",
   "accentColor": "アクセントカラー",

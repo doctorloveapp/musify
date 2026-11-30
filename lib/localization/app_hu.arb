@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Ugrás az albumhoz",
+  "albumUnavailable": "Ehhez a dalhoz nem érhető el album",
   "about": "Névjegy",
   "accentChangeMsg": "Kiemelési szín sikeresen frissítve",
   "accentColor": "Kiemelő szín",

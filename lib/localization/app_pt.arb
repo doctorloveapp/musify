@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Ir para o álbum",
+  "albumUnavailable": "Álbum indisponível para esta música",
   "about": "Sobre",
   "accentChangeMsg": "Cor de destaque atualizada com sucesso",
   "accentColor": "Cor de destaque",

@@ -31,17 +31,19 @@ PopupMenuItem<T> buildPopupMenuItem<T>({
   TextStyle? labelStyle,
   double iconSize = 24,
   double spacing = 8,
+  bool wrapLabel = false,
 }) {
+  final text = Text(
+    label,
+    style: labelStyle ?? TextStyle(color: colorScheme.onSurface),
+  );
   return PopupMenuItem<T>(
     value: value,
     child: Row(
       children: [
         Icon(icon, color: iconColor ?? colorScheme.primary, size: iconSize),
         SizedBox(width: spacing),
-        Text(
-          label,
-          style: labelStyle ?? TextStyle(color: colorScheme.onSurface),
-        ),
+        if (wrapLabel) Expanded(child: text) else text,
       ],
     ),
   );

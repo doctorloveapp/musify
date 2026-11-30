@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:musify/services/data_manager.dart';
 
 void main() {
@@ -111,15 +112,53 @@ void main() {
     },
   );
 
-  test('startup maintenance is deferred and scheduled only once', () async {
-    final callbacks = <void Function()>[];
-    await cache.put('obsolete', 'test');
-    scheduleStartupCacheCleanup(afterFirstFrame: callbacks.add);
-    scheduleStartupCacheCleanup(afterFirstFrame: callbacks.add);
-    expect(callbacks.length, 1);
-    expect(cache.containsKey('obsolete'), isTrue);
-    callbacks.single();
-    await cleanupOldCacheEntries();
-    expect(cache.containsKey('obsolete'), isFalse);
+  testWidgets(
+    'startup cleanup schedules one callback after the first real frame',
+    (tester) async {
+      var count = 0;
+      void Function()? afterFrame;
+      void schedule(void Function() callback) {
+        count++;
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => afterFrame = callback,
+        );
+      }
+
+      await tester.runAsync(() => cache.put('obsolete', 'test'));
+      scheduleStartupCacheCleanup(afterFirstFrame: schedule);
+      scheduleStartupCacheCleanup(afterFirstFrame: schedule);
+      expect(count, 1);
+      expect(cache.containsKey('obsolete'), isTrue);
+      await tester.pumpWidget(const SizedBox());
+      expect(afterFrame, isNotNull);
+      await tester.runAsync(() async {
+        afterFrame!();
+        await cleanupOldCacheEntries();
+      });
+      expect(cache.containsKey('obsolete'), isFalse);
+    },
+  );
+  test('cleanup preserves newly refreshed timestamps, RAM and whole permanent boxes', () async {
+    for (final name in ['user', 'settings', 'userNoBackup', 'localLibrary']) {
+      await Hive.box(name).putAll({
+        'statistics': {'count': 431},
+        'downloads': ['audio'],
+        'customPlaylists': ['playlist'],
+        'likedSongs': ['local:42', 'online'],
+      });
+    }
+    final snapshots = {
+      for (final name in ['user', 'settings', 'userNoBackup', 'localLibrary'])
+        name: Map.of(Hive.box(name).toMap()),
+    };
+    await cache.putAll({'renewed': 'stale', 'renewed_date': DateTime(2000)});
+    final update = addOrUpdateData('cache', 'renewed', 'fresh');
+    final cleanup = cleanupOldCacheEntries();
+    await Future.wait([update, cleanup]);
+    expect(await getData('cache', 'renewed'), 'fresh');
+    expect(cache.get('renewed_date'), isA<DateTime>());
+    for (final name in snapshots.keys) {
+      expect(Hive.box(name).toMap(), snapshots[name]);
+    }
   });
 }

@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "转到专辑",
+  "albumUnavailable": "此歌曲暂无可用专辑",
   "about": "关于",
   "accentChangeMsg": "主题色更新成功",
   "accentColor": "主题色",

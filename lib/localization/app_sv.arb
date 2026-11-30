@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Gå till album",
+  "albumUnavailable": "Album är inte tillgängligt för den här låten",
   "about": "Om",
   "accentChangeMsg": "Accentfärgen har uppdaterats",
   "accentColor": "Accentfärg",

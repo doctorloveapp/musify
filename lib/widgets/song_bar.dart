@@ -29,16 +29,19 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/artist_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/song_album_service.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
 import 'package:musify/utilities/song_source.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
+import 'package:musify/widgets/now_playing/player_glass.dart';
 import 'package:musify/widgets/overflow_menu_button.dart';
 import 'package:musify/widgets/popup_menu_item.dart';
 import 'package:musify/widgets/rename_song_dialog.dart';
@@ -58,7 +61,6 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   bool showGoToArtist = false,
 }) {
   final l10n = context.l10n!;
-  final playNextText = l10n.playNext;
   final addToQueueText = l10n.addToQueue;
   final removeFromLikedSongsText = l10n.removeFromLikedSongs;
   final addToLikedSongsText = l10n.addToLikedSongs;
@@ -70,12 +72,13 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   final renameSongText = l10n.renameSong;
 
   return [
-    if (showQueueActions)
+    if (!isDeviceLocal)
       buildPopupMenuItem<String>(
-        value: 'play_next',
-        icon: FluentIcons.receipt_play_24_regular,
-        label: playNextText,
+        value: 'go_to_album',
+        icon: FluentIcons.cd_16_regular,
+        label: l10n.goToAlbum,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (showGoToArtist)
       buildPopupMenuItem<String>(
@@ -83,6 +86,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.person_24_regular,
         label: l10n.goToArtist,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (showQueueActions)
       buildPopupMenuItem<String>(
@@ -90,6 +94,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.text_bullet_list_add_24_regular,
         label: addToQueueText,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (isDeviceLocal || !offlineMode.value)
       PopupMenuItem<String>(
@@ -104,9 +109,11 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
                   color: colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  value ? removeFromLikedSongsText : addToLikedSongsText,
-                  style: TextStyle(color: colorScheme.onSurface),
+                Expanded(
+                  child: Text(
+                    value ? removeFromLikedSongsText : addToLikedSongsText,
+                    style: TextStyle(color: colorScheme.onSurface),
+                  ),
                 ),
               ],
             );
@@ -119,6 +126,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.edit_24_regular,
         label: renameSongText,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (canRemove)
       buildPopupMenuItem<String>(
@@ -126,6 +134,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.delete_24_regular,
         label: removeFromPlaylistText,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (isDeviceLocal || !offlineMode.value)
       buildPopupMenuItem<String>(
@@ -133,6 +142,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.album_add_24_regular,
         label: addToPlaylistText,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (isRecentSong)
       buildPopupMenuItem<String>(
@@ -140,6 +150,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         icon: FluentIcons.delete_24_regular,
         label: removeFromRecentlyPlayedText,
         colorScheme: colorScheme,
+        wrapLabel: true,
       ),
     if (!isDeviceLocal && (!offlineMode.value || songOfflineStatus.value))
       PopupMenuItem<String>(
@@ -156,9 +167,11 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
                   color: colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  value ? removeOfflineText : makeOfflineText,
-                  style: TextStyle(color: colorScheme.onSurface),
+                Expanded(
+                  child: Text(
+                    value ? removeOfflineText : makeOfflineText,
+                    style: TextStyle(color: colorScheme.onSurface),
+                  ),
                 ),
               ],
             );
@@ -180,14 +193,6 @@ Future<void> _handleSongMenuAction({
   FutureOr<void> Function()? onRename,
 }) async {
   switch (value) {
-    case 'play_next':
-      await audioHandler.playNext(song);
-      showToast(
-        context,
-        context.l10n!.songAdded,
-        duration: const Duration(seconds: 1),
-      );
-      break;
     case 'go_to_artist':
       final artistName = song is Map
           ? (song['artist']?.toString().trim() ?? '')
@@ -290,6 +295,174 @@ Future<void> _toggleSongOfflineStatus(
     if (context.mounted) {
       showToast(context, context.l10n!.error);
     }
+  }
+}
+
+/// Shared list/player menu. Player has no implicit removal or rename context.
+class SongMenuButton extends StatefulWidget {
+  const SongMenuButton({
+    super.key,
+    required this.song,
+    this.player = false,
+    this.showQueueActions = true,
+    this.isRecentSong = false,
+    this.onRemove,
+    this.onRename,
+    this.removeMenuLabel,
+    this.likeStatus,
+    this.offlineStatus,
+    this.downloadStatus,
+    this.isCurrent,
+    this.albumService,
+    this.albumLoader,
+  });
+  final Map song;
+  final bool player, showQueueActions, isRecentSong;
+  final VoidCallback? onRemove;
+  final FutureOr<void> Function()? onRename;
+  final String? removeMenuLabel;
+  final ValueNotifier<bool>? likeStatus, offlineStatus, downloadStatus;
+  final bool Function()? isCurrent;
+  final SongAlbumService? albumService;
+  final Future<Map<String, dynamic>?> Function(String)? albumLoader;
+  @override
+  State<SongMenuButton> createState() => _SongMenuButtonState();
+}
+
+class _SongMenuButtonState extends State<SongMenuButton> {
+  late final _like =
+      widget.likeStatus ?? ValueNotifier(isSongAlreadyLiked(_id));
+  late final _offline =
+      widget.offlineStatus ?? ValueNotifier(isSongAlreadyOffline(_id));
+  late final _download = widget.downloadStatus ?? ValueNotifier(false);
+  String get _id => songIdentity(widget.song) ?? '';
+  bool _openingAlbum = false;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.likeStatus == null) userLikedSongsList.addListener(_sync);
+    if (widget.offlineStatus == null) userOfflineSongs.addListener(_sync);
+  }
+
+  void _sync() {
+    _like.value = isSongAlreadyLiked(_id);
+    _offline.value = isSongAlreadyOffline(_id);
+  }
+
+  @override
+  void dispose() {
+    userLikedSongsList.removeListener(_sync);
+    userOfflineSongs.removeListener(_sync);
+    if (widget.likeStatus == null) _like.dispose();
+    if (widget.offlineStatus == null) _offline.dispose();
+    if (widget.downloadStatus == null) _download.dispose();
+    super.dispose();
+  }
+
+  bool _valid(String id) =>
+      mounted &&
+      _id == id &&
+      (widget.isCurrent?.call() ?? true) &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  Future<void> _select(String value) async {
+    if (!mounted) return;
+    if (value == 'go_to_album') {
+      if (_openingAlbum || SongAlbumService.isLocalTrack(widget.song)) return;
+      final id = _id;
+      _openingAlbum = true;
+      try {
+        final albumId = offlineMode.value
+            ? null
+            : await (widget.albumService ?? SongAlbumService.instance).resolve(
+                widget.song,
+              );
+        if (!_valid(id)) return;
+        final album = albumId == null
+            ? null
+            : await (widget.albumService ?? SongAlbumService.instance)
+                  .loadAlbum(albumId, widget.albumLoader ?? getArtistAlbum);
+        if (!_valid(id)) return;
+        if (albumId == null || album == null) {
+          showToast(context, context.l10n!.albumUnavailable);
+          return;
+        }
+        final router = GoRouter.of(context);
+        final path = NavigationManager.albumPath(context, albumId);
+        if (widget.player) Navigator.of(context).pop();
+        unawaited(router.push(path, extra: album));
+      } catch (_) {
+        if (_valid(id)) showToast(context, context.l10n!.albumUnavailable);
+      } finally {
+        _openingAlbum = false;
+      }
+      return;
+    }
+    if (value == 'go_to_artist' && widget.player) {
+      final artist = widget.song['artist']?.toString().trim() ?? '';
+      if (artist.isEmpty) return;
+      final router = GoRouter.of(context);
+      final path = NavigationManager.artistPath(context, artist);
+      Navigator.of(context).pop();
+      unawaited(router.push(path, extra: {'title': artist, 'ytid': artist}));
+      return;
+    }
+    await _handleSongMenuAction(
+      context: context,
+      value: value,
+      song: widget.song,
+      ytid: _id,
+      songLikeStatus: _like,
+      songOfflineStatus: _offline,
+      songDownloadStatus: _download,
+      onRemove: widget.onRemove,
+      onRename: widget.onRename,
+    );
+  }
+
+  List<PopupMenuEntry<String>> _items(BuildContext context) =>
+      _buildSongMenuItems(
+        context: context,
+        colorScheme: Theme.of(context).colorScheme,
+        songLikeStatus: _like,
+        songOfflineStatus: _offline,
+        songDownloadStatus: _download,
+        showQueueActions: widget.showQueueActions,
+        isDeviceLocal: SongAlbumService.isLocalTrack(widget.song),
+        isRecentSong: !widget.player && widget.isRecentSong,
+        canRename: !widget.player && widget.onRename != null,
+        canRemove: !widget.player && widget.onRemove != null,
+        removeMenuLabel: widget.removeMenuLabel,
+        showGoToArtist:
+            !SongAlbumService.isLocalTrack(widget.song) &&
+            (widget.song['artist']?.toString().trim().isNotEmpty ?? false),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.player)
+      return OverflowMenuButton<String>(
+        onSelected: _select,
+        itemBuilder: _items,
+      );
+    return PlayerGlassButton(
+      tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+      icon: FluentIcons.more_vertical_24_regular,
+      onPressed: () async {
+        final box = context.findRenderObject() as RenderBox;
+        final overlay =
+            Navigator.of(context).overlay!.context.findRenderObject()
+                as RenderBox;
+        final rect =
+            box.localToGlobal(Offset.zero, ancestor: overlay) & box.size;
+        final value = await showMenu<String>(
+          context: context,
+          position: RelativeRect.fromRect(rect, Offset.zero & overlay.size),
+          items: _items(context),
+        );
+        if (value != null && mounted) await _select(value);
+      },
+    );
   }
 }
 
@@ -487,19 +660,19 @@ class _SongBarState extends State<SongBar> {
                 ),
               ),
 
-              OverflowMenuButton<String>(
-                onSelected: (value) => _handleSongMenuAction(
-                  context: context,
-                  value: value,
-                  song: widget.song,
-                  ytid: _ytid,
-                  songLikeStatus: _songLikeStatus,
-                  songOfflineStatus: _songOfflineStatus,
-                  songDownloadStatus: _songDownloadStatus,
-                  onRemove: widget.onRemove,
-                  onRename: () => _handleRenameSong(context),
-                ),
-                itemBuilder: (context) => _buildMenuItems(context, colorScheme),
+              SongMenuButton(
+                key: ValueKey(_ytid),
+                song: widget.song,
+                likeStatus: _songLikeStatus,
+                offlineStatus: _songOfflineStatus,
+                downloadStatus: _songDownloadStatus,
+                showQueueActions: widget.showQueueActions,
+                isRecentSong: widget.isRecentSong == true,
+                onRemove: widget.onRemove,
+                removeMenuLabel: widget.removeMenuLabel,
+                onRename: widget.isFromLikedSongs || widget.playlistId != null
+                    ? () => _handleRenameSong(context)
+                    : null,
               ),
             ],
           ),
@@ -650,28 +823,6 @@ class _SongBarState extends State<SongBar> {
         showToast(context, context.l10n!.error);
       }
     }
-  }
-
-  List<PopupMenuEntry<String>> _buildMenuItems(
-    BuildContext context,
-    ColorScheme colorScheme,
-  ) {
-    final canRename = widget.isFromLikedSongs || widget.playlistId != null;
-
-    return _buildSongMenuItems(
-      context: context,
-      colorScheme: colorScheme,
-      songLikeStatus: _songLikeStatus,
-      songOfflineStatus: _songOfflineStatus,
-      songDownloadStatus: _songDownloadStatus,
-      showQueueActions: widget.showQueueActions,
-      isDeviceLocal: isDeviceLocalSong(widget.song),
-      isRecentSong: widget.isRecentSong == true,
-      canRename: canRename,
-      canRemove: widget.onRemove != null,
-      removeMenuLabel: widget.removeMenuLabel,
-      showGoToArtist: !isDeviceLocalSong(widget.song) && _songArtist.isNotEmpty,
-    );
   }
 }
 

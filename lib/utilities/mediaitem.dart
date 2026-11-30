@@ -30,6 +30,7 @@ Map mediaItemToMap(MediaItem mediaItem) {
     'id': mediaItem.id,
     'ytid': extras?['ytid'],
     'album': mediaItem.album,
+    if (extras?['albumId'] != null) 'albumId': extras!['albumId'],
     'artist': mediaItem.artist ?? '',
     'title': mediaItem.title,
     'artistId': extras?['artistId'],
@@ -86,6 +87,7 @@ MediaItem mapToMediaItem(Map song) {
     extras: {
       'lowResImage': song['lowResImage'],
       'ytid': song['ytid'],
+      if (song['albumId'] != null) 'albumId': song['albumId'],
       'artistId': song['artistId'],
       'videoAuthor': song['videoAuthor'],
       'isLive': song['isLive'],

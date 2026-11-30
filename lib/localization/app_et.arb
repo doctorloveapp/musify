@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Mine albumi juurde",
+  "albumUnavailable": "Selle loo album pole saadaval",
   "about": "Rakendusest",
   "accentChangeMsg": "Aktsentvärv värskendati edukalt",
   "accentColor": "Aktsentvärv",

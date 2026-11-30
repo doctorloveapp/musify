@@ -20,7 +20,6 @@
  */
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -32,12 +31,15 @@ import 'package:musify/services/io_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
+import 'package:musify/services/recommendation_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/static_lyrics_service.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/automatic_song_selection.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/song_source.dart';
+import 'package:musify/utilities/sponsor_segments.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 List globalSongs = [];
@@ -86,6 +88,9 @@ dynamic nextRecommendedSong;
 
 var _songLikeUpdateToken = 0;
 final _latestSongLikeUpdateTokens = <String, int>{};
+
+@visibleForTesting
+int get pendingSongLikeUpdateCount => _latestSongLikeUpdateTokens.length;
 
 final lyrics = ValueNotifier<String?>(null);
 String? lastFetchedLyrics;
@@ -214,45 +219,15 @@ Future<List> getRecommendedSongs() async {
 }
 
 Future<List> _getRecommendationsFromRecentlyPlayed() async {
-  final recent = (List.from(
-    userRecentlyPlayed.value.whereType<Map>().where(
-      (song) => !isDeviceLocalSong(song),
-    ),
-  )..shuffle()).take(5).toList();
-
-  if (recent.isEmpty) return _getRecommendationsFromMixedSources();
-
-  final scores = <String, double>{};
-  final songMap = <String, Map>{};
-
-  final futures = recent.asMap().entries.map((entry) async {
-    final seedIndex = entry.key;
-    final songData = entry.value;
-    try {
-      final song = await ytClient.videos.get(songData['ytid']);
-      final related = await ytClient.videos.getRelatedVideos(song) ?? [];
-      for (var i = 0; i < related.length && i < 8; i++) {
-        final s = returnSongLayout(0, related[i]);
-        final id = s['ytid'];
-        final positionWeight = 1.0 - (i / 8);
-        final recencyWeight = 1.0 - (seedIndex / recent.length);
-        scores[id] = (scores[id] ?? 0) + positionWeight * recencyWeight;
-        songMap[id] = s;
-      }
-    } catch (e, st) {
-      logger.log(
-        'related videos error for ${songData['ytid']}',
-        error: e,
-        stackTrace: st,
-      );
-    }
-  }).toList();
-
-  await Future.wait(futures);
-
-  final sorted = scores.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  return sorted.take(15).map((e) => songMap[e.key]!).toList();
+  final seeds = recommendationSeeds(userRecentlyPlayed.value);
+  if (seeds.isEmpty) return _getRecommendationsFromMixedSources();
+  return collectRecommendations(
+    seeds,
+    relatedFor: (id) async {
+      final song = await ytClient.videos.get(id);
+      return await ytClient.videos.getRelatedVideos(song) ?? const <Video>[];
+    },
+  );
 }
 
 Future<List> _getRecommendationsFromMixedSources() async {
@@ -269,8 +244,10 @@ Future<List> _getRecommendationsFromMixedSources() async {
 
   if (userCustomPlaylists.value.isNotEmpty) {
     for (final userPlaylist in userCustomPlaylists.value) {
-      final _list = List.from(userPlaylist['list'] as List)..shuffle();
-      playlistSongs.addAll(_list.take(5));
+      final list = userPlaylist['list'];
+      if (list is! List) continue;
+      final sample = list.whereType<Map>().toList()..shuffle();
+      playlistSongs.addAll(sample.take(5));
     }
   }
 
@@ -283,8 +260,9 @@ List _deduplicateAndShuffle(List playlistSongs) {
 
   playlistSongs.shuffle();
 
-  for (final song in playlistSongs) {
-    if (song['ytid'] != null && seenYtIds.add(song['ytid'])) {
+  for (final song in playlistSongs.whereType<Map>()) {
+    final id = songIdentity(song);
+    if (id != null && seenYtIds.add(id)) {
       uniqueSongs.add(song);
       // Early exit when we have enough songs
       if (uniqueSongs.length >= 15) break;
@@ -298,16 +276,18 @@ Future<void> updateSongLikeStatus(
   dynamic songId,
   bool add, {
   Map? songData,
+  Future<Map?> Function(String id, Map? data)? resolveSong,
 }) async {
+  final normalizedSongId = songId?.toString().trim() ?? '';
+  if (normalizedSongId.isEmpty) return;
+  final updateToken = ++_songLikeUpdateToken;
+  _latestSongLikeUpdateTokens[normalizedSongId] = updateToken;
   try {
-    final normalizedSongId = songId?.toString().trim() ?? '';
-    if (normalizedSongId.isEmpty) return;
-
-    final updateToken = ++_songLikeUpdateToken;
-    _latestSongLikeUpdateTokens[normalizedSongId] = updateToken;
-
     final songToAdd = add
-        ? await _resolveSongForLikedStatus(normalizedSongId, songData)
+        ? await (resolveSong ?? _resolveSongForLikedStatus)(
+            normalizedSongId,
+            songData,
+          )
         : null;
 
     if (_latestSongLikeUpdateTokens[normalizedSongId] != updateToken) {
@@ -342,6 +322,10 @@ Future<void> updateSongLikeStatus(
       error: e,
       stackTrace: stackTrace,
     );
+  } finally {
+    if (_latestSongLikeUpdateTokens[normalizedSongId] == updateToken) {
+      _latestSongLikeUpdateTokens.remove(normalizedSongId);
+    }
   }
 }
 
@@ -550,11 +534,10 @@ bool isSongAlreadyOffline(songIdToCheck) {
 
 bool isPlaylistFullyOffline(List songs) {
   if (songs.isEmpty) return false;
-  final offlineIds = userOfflineSongs.value.map((s) => s['ytid']).toSet();
   return songs.whereType<Map>().every(
     (song) =>
         (isDeviceLocalSong(song) && isLocallyPlayableSong(song)) ||
-        offlineIds.contains(songIdentity(song)),
+        _cachedOfflineSongIds.contains(songIdentity(song)),
   );
 }
 
@@ -634,19 +617,7 @@ Future<List<Map<String, int>>> _fetchSkipSegments(String id) async {
   // 404 is how the API answers "this video has no segments", so it is a real
   // empty result and safe to remember. Any other non-200 is a failure, and
   // throwing keeps it from being stored as a confirmed "no segments".
-  if (res.statusCode == 404 || res.body == 'Not Found') return [];
-  if (res.statusCode != 200) {
-    throw HttpException('SponsorBlock responded ${res.statusCode} for $id');
-  }
-
-  final data = jsonDecode(res.body);
-  final segments = data.map((obj) {
-    return Map.castFrom<String, dynamic, String, int>({
-      'start': obj['segment'].first.toInt(),
-      'end': obj['segment'].last.toInt(),
-    });
-  }).toList();
-  return List.castFrom<dynamic, Map<String, int>>(segments);
+  return decodeSponsorSegments(res.statusCode, res.body);
 }
 
 Future<List<Map<String, int>>> getSkipSegments(String id) async {
@@ -892,6 +863,9 @@ Future<Map<String, dynamic>> getSongDetails(
 }
 
 int _lyricsRequestId = 0;
+final staticLyricsService = StaticLyricsService(
+  lookup: (artist, title) => LyricsManager().fetchLyrics(artist, title),
+);
 
 Future<Lyrics?> getSongLyricsResult(
   String? artist,
@@ -905,25 +879,22 @@ Future<Lyrics?> getSongLyricsResult(
   );
 }
 
-Future<String?> getSongLyrics(String? artist, String title) async {
-  if (artist == null) return null;
-  if (lastFetchedLyrics != '$artist - $title') {
-    final requestId = ++_lyricsRequestId;
-    lyrics.value = null;
-    var _lyrics = await LyricsManager().fetchLyrics(artist, title);
-    if (_lyrics != null) {
-      _lyrics = _lyrics.replaceAll(RegExp(r'\n{4}'), '\n\n');
-      _lyrics = _lyrics.replaceAll(RegExp(r'\n{2}'), '\n');
-      if (requestId == _lyricsRequestId) lyrics.value = _lyrics;
-    } else {
-      return null;
-    }
-
-    if (requestId == _lyricsRequestId) lastFetchedLyrics = '$artist - $title';
-    return _lyrics;
-  }
-
-  return lyrics.value;
+Future<String?> getSongLyrics(
+  String? artist,
+  String title, {
+  StaticLyricsService? service,
+}) async {
+  if (artist == null || artist.trim().isEmpty) return null;
+  final requestId = ++_lyricsRequestId;
+  final key = '$artist - $title';
+  // Advance the guard even on cache hits (A -> B -> cached A).
+  if (lastFetchedLyrics == key && lyrics.value != null) return lyrics.value;
+  lyrics.value = null;
+  final text = await (service ?? staticLyricsService).fetch(artist, title);
+  if (requestId != _lyricsRequestId) return null;
+  lyrics.value = text;
+  lastFetchedLyrics = text == null ? null : key;
+  return text;
 }
 
 Future<bool> makeSongOffline(dynamic song) async {

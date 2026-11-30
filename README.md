@@ -5,7 +5,7 @@
 
   **Streaming, playlist e musica locale in un unico player per Android.**
 
-  [![Versione](https://img.shields.io/badge/versione-11.6.2-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
+  [![Versione](https://img.shields.io/badge/versione-11.7.0-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
   [![Android](https://img.shields.io/badge/Android-7--16-black?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
   [![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
   [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square&color=D4AF37)](LICENSE)
@@ -94,6 +94,24 @@ La [revisione tecnica completa](docs/upstream-reviews/2026-11-15.md) documenta d
 - controllo aggiornamenti GitHub configurabile, indicatore nelle Impostazioni e SnackBar non bloccante;
 - compatibilità da Android 7 ad Android 16;
 - nessuna pubblicità e nessun abbonamento.
+
+## Menu brani e apertura album
+
+Dalla **11.7.0+2016**, il Player dispone di un pulsante **⋮** in alto a destra, allineato alla chiusura e realizzato con gli stessi controlli Liquid Glass. Apre il menu condiviso con le liste dei brani, senza interferire con copertina, flip dei testi o controlli inferiori.
+
+La prima voce è **Vai all'album**, al posto di **Riproduci successivo**. Se il riferimento album è già nei metadati viene riutilizzato; altrimenti il lookup parte dall'esatto ID del brano, non da una ricerca approssimativa per titolo. Le richieste uguali vengono condivise, le cache RAM sono limitate e un risultato tardivo non apre una pagina dopo il cambio brano o la chiusura del contesto.
+
+Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album esistente. Per contenuti senza un album disponibile compare una SnackBar non bloccante. I file locali non mostrano album, artista o download remoto; nel Player non sono presenti rimozione dalla playlist, rinomina o altre azioni prive di contesto esplicito. La navigazione online non avvia lookup quando è attiva la modalità offline.
+
+## Manutenzione selettiva 11.7.0
+
+- Raccomandazioni: playlist incomplete ignorate senza perdere i risultati validi; sorgenti recenti, candidati deduplicati, esclusione dei brani sorgente e timeout di dieci secondi per sorgente, con risultati tardivi isolati.
+- Preferiti: i token temporanei delle operazioni concluse vengono rilasciati, senza perdere la protezione dei like/unlike fuori ordine.
+- SponsorBlock: segmenti validati, ordinati e uniti; inizio arrotondato per difetto e fine per eccesso. Un errore HTTP non viene salvato come assenza confermata di segmenti.
+- Testi statici: cache RAM separata e limitata, assenze valide cinque minuti, richieste condivise e guardie contro risposte tardive. Il percorso sincronizzato e i suoi toggle restano invariati.
+- Playlist offline: riuso degli ID già in memoria, mantenendo i controlli dei file locali e delle playlist ibride.
+
+Le cinque manutenzioni sono adattate dallo [snapshot upstream e9e4b094](https://github.com/gokadzev/Musify/tree/e9e4b094d9e057bd2bf62114f55d9dc4ec6653f7), senza sostituire i servizi del fork. Il cleanup generico all'avvio era già implementato: è stato verificato ed esteso nei test, non duplicato. Nessun aggiornamento della baseline della sentinella, dei pacchetti YouTube, dei client/header o della politica proxy.
 
 ## Resilienza del player
 
@@ -336,17 +354,17 @@ Build ARM64 offuscata per Samsung Galaxy S26, mantenendo il `versionCode` dichia
 fvm flutter build apk --release --flavor github `
   --target-platform android-arm64 `
   --obfuscate `
-  --split-debug-info=artifacts/symbols/11.6.2-build2015/android-arm64
+  --split-debug-info=artifacts/symbols/11.7.0-build2016/android-arm64
 ```
 
-L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.6.2+2015` incrementa il `versionCode` a `2015`, rispetto al `2014` della release precedente.
+L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.0+2016` incrementa il `versionCode` a `2016`, rispetto al `2015` della release precedente.
 
 La directory indicata con `--split-debug-info` contiene la mappa necessaria a simbolizzare gli stack trace della build offuscata. Deve essere archiviata in modo sicuro insieme alla release e non pubblicata come allegato scaricabile. Esempio:
 
 ```bash
 fvm flutter symbolize \
   -i crash_stacktrace.txt \
-  -d artifacts/symbols/11.6.2-build2015/android-arm64/app.android-arm64.symbols
+  -d artifacts/symbols/11.7.0-build2016/android-arm64/app.android-arm64.symbols
 ```
 
 Build APK F-Droid:
@@ -380,28 +398,28 @@ fvm flutter build apk --release --flavor github
 fvm flutter build apk --release --flavor fdroid
 ```
 
-La release `11.6.2+2015` aggiunge la manutenzione difensiva descritta nella [revisione upstream](docs/upstream-reviews/2026-11-15.md), senza modificare le funzioni della 11.6.1 già collaudate dall'utente. Nessuna modifica a Kotlin, MediaStore, Android Auto, Liquid Glass, schema Hive, header/client, retry o toggle esistenti.
+La release **11.7.0+2016** introduce il menu del Player, la navigazione album e le cinque manutenzioni mirate descritte sopra. Kotlin, MediaStore, browser/artwork Android Auto, Liquid Glass esistente, CSV, riordino, testi sincronizzati, skip-on-error, filtri opzionali, politica proxy e configurazione della sentinella rimangono invariati. Nessuna migrazione Hive o nuova dipendenza.
 
 Verifiche della consegna:
 
-- baseline prima delle patch: **178 test Flutter superati**;
-- regressioni riprodotte prima del fix: **8 test JS fallivano**, mentre i 3 controlli dei percorsi validi passavano;
-- suite finale: **199 test Flutter superati**, inclusi 11 test JS difensivi e 10 test delle raccomandazioni;
-- **18 test Python** della sentinella superati; verifica API reale dopo revisione della baseline;
-- `fvm flutter analyze --no-pub`: nessun problema;
-- APK esclusivamente ARM64 offuscata, simboli separati, allineamento 16 KiB, Manifest e firma originale v2/v3 verificati;
-- nessuna nuova dipendenza, modifica nativa Android o migrazione dei box.
+- baseline: **199 test Flutter superati** prima delle modifiche;
+- suite finale: **228 test Flutter superati**, inclusi i nuovi test dei menu e della navigazione, servizi, concorrenza e cache; il widget test del cleanup verifica il passaggio dopo il primo frame;
+- `fvm flutter gen-l10n` completato per tutte le 21 lingue supportate;
+- `fvm flutter analyze`: nessun problema;
+- **18 test Python** della sentinella superati, senza modificarne la configurazione;
+- **176 hash SHA-256** dei sorgenti protetti confrontati con la baseline;
+- APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
 
-Il collaudo hardware della **11.6.1** è stato confermato riuscito dall'utente. La nuova **11.6.2** richiede un controllo distinto: aggiornamento in-place, riproduzione online/locale, playlist ibride, testi e smoke Android Auto. Se usato, verificare anche l'autoplay con candidati lunghi/live. Non è stato effettuato un nuovo test live del catalogo YouTube; i test JS usano risposte simulate e non attivano alcun nuovo motore JS nell'app.
+Una verifica limitata del catalogo reale ha confermato il riferimento album per una traccia musicale e l'assenza del riferimento nel video generico provato: non è una certificazione dell'intero catalogo. Non sono stati eseguiti test massivi su YouTube.
 
-Artefatto verificato:
+Artefatto della release:
 
 ```text
-artifacts/Musify-11.6.2-build2015-samsung-s26-arm64-obfuscated.apk
-SHA-256: B3D9F64A53D56274E8C78CA92F18128D10D0E538E7B0F3A65AAC122F1AC8EC75
+artifacts/Musify-11.7.0-build2016-samsung-s26-arm64-obfuscated.apk
+SHA-256: 4C7EB3C2F370EA550F6EB1D95E56A01EB36E224DF5959A7DF76FC914FBDBEED9
 ```
 
-Il Manifest riporta `com.danilo.musify`, `versionName 11.6.2` e `versionCode 2015`. La firma usa lo stesso certificato Dan King delle release precedenti. Non disinstallare l'app o cancellarne i dati: nessuna migrazione di impostazioni, playlist, Preferiti o libreria locale è richiesta.
+Package `com.danilo.musify`, `versionName 11.7.0`, `versionCode 2016`. Installare come aggiornamento senza disinstallare o cancellare i dati. È richiesto il **gate hardware della 11.7.0 sul Samsung S26 e Android Auto**, distinto dai test automatici: conservazione dati, menu/album, online/locale/ibrido, testi, SponsorBlock, autoplay e playlist grandi con miniature.
 
 ## Architettura della musica locale
 
@@ -455,7 +473,7 @@ Il player è basato su `audio_service` e `just_audio`. Un adapter converte i rec
 | `minSdk` | 24 — Android 7 |
 | `compileSdk` | 36 — Android 16 |
 | `targetSdk` | 36 — Android 16 |
-| Versione | `11.6.2+2015` |
+| Versione | `11.7.0+2016` |
 
 ## Download e segnalazioni
 

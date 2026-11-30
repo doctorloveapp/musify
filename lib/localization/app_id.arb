@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Buka album",
+  "albumUnavailable": "Album tidak tersedia untuk lagu ini",
   "about": "Tentang",
   "accentChangeMsg": "Warna aksen berhasil diubah",
   "accentColor": "Warna aksen",

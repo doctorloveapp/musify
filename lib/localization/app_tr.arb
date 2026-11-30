@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Albüme git",
+  "albumUnavailable": "Bu şarkı için albüm mevcut değil",
   "about": "Hakkında",
   "accentChangeMsg": "Vurgu Rengi Değiştirildi",
   "accentColor": "Vurgu Rengi",

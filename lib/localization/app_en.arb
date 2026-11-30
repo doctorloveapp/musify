@@ -1,4 +1,6 @@
 {
+  "goToAlbum": "Go to album",
+  "albumUnavailable": "Album not available for this song",
   "about": "About",
   "accentChangeMsg": "Accent color updated successfully",
   "accentColor": "Accent color",
