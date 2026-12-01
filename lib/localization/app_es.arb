@@ -300,5 +300,7 @@
   "useProxyDescription": "Usa el proxy solo cuando el streaming falle, uso innecesario puede interrumpir la reproducción.",
   "userPlaylists": "Listas de reproducción del usuario",
   "yes": "Si",
-  "youtubePlaylistLinkOrId": "Enlace o ID de lista de reproducción de YouTube"
+  "youtubePlaylistLinkOrId": "Enlace o ID de lista de reproducción de YouTube",
+  "playerWave": "Onda animada en el reproductor",
+  "playerWaveDescription": "Muestra una onda decorativa durante la reproducción, sin analizar el audio."
 }

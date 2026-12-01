@@ -5,7 +5,7 @@
 
   **Streaming, playlist e musica locale in un unico player per Android.**
 
-  [![Versione](https://img.shields.io/badge/versione-11.7.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
+  [![Versione](https://img.shields.io/badge/versione-11.7.5-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
   [![Android](https://img.shields.io/badge/Android-7--16-black?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
   [![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
   [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square&color=D4AF37)](LICENSE)
@@ -88,11 +88,12 @@ La [revisione tecnica completa](docs/upstream-reviews/2026-11-15.md) documenta d
 - Android Auto con navigazione standard di Playlist, Preferiti e Musica locale, miniature dei brani e mosaici delle playlist;
 - interfaccia Liquid Glass 2.0 con sfondo Aurora statico, superfici colorate dal tema, riflessi direzionali, profondità multilivello e blur selettivo;
 - player a schermo intero in stile Liquid Glass, con copertina incorniciata, controlli circolari, titolo su due righe e barra delle azioni satinata;
+- onda decorativa opzionale nel Player, attiva di default, con colori del tema e animazione sospesa quando non serve;
 - Material UI, colori dinamici, tema nero e interfaccia adattiva;
 - palette di 52 colori con rosso rubino, viola, lilla, grigi e blu profondi;
 - localizzazione automatica basata sulla lingua del dispositivo;
 - backup e ripristino dei dati trasferibili;
-- controllo aggiornamenti GitHub configurabile, indicatore nelle Impostazioni e SnackBar non bloccante;
+- controllo aggiornamenti GitHub configurabile, indicatore nelle Impostazioni e singola SnackBar per sessione, anche con risposta di rete successiva al caricamento della Home;
 - compatibilità da Android 7 ad Android 16;
 - nessuna pubblicità e nessun abbonamento.
 
@@ -103,6 +104,18 @@ Dalla **11.7.0+2016**, il Player dispone di un pulsante **⋮** in alto a destra
 La prima voce è **Vai all'album**, al posto di **Riproduci successivo**. Se il riferimento album è già nei metadati viene riutilizzato; altrimenti il lookup parte dall'esatto ID del brano, non da una ricerca approssimativa per titolo. Le richieste uguali vengono condivise, le cache RAM sono limitate e un risultato tardivo non apre una pagina dopo il cambio brano o la chiusura del contesto.
 
 Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album esistente. Per contenuti senza un album disponibile compare una SnackBar non bloccante. I file locali non mostrano album, artista o download remoto; nel Player non sono presenti rimozione dalla playlist, rinomina o altre azioni prive di contesto esplicito. La navigazione online non avvia lookup quando è attiva la modalità offline.
+
+## Novità 11.7.5 — onda decorativa e aggiornamenti
+
+In **Impostazioni > Preferenze > Onda animata nel player**, un nuovo interruttore persistente controlla tre curve morbide sovrapposte, con estremità sfumate e colori derivati dal **Colore principale**. È **attivo per impostazione iniziale**. Il disegno conserva anche le tinte neutre e adatta la luminosità alla modalità chiara, scura o nero puro, senza aggiungere uno sfondo al Player.
+
+L'onda occupa esclusivamente lo spazio libero tra i controlli e le azioni inferiori: copertina, slider e pulsanti mantengono le dimensioni previste. Si riduce o scompare se manca spazio, in orizzontale o con caratteri ingranditi. È una decorazione, **non una rappresentazione del segnale audio**: non analizza, scarica o decodifica file e non richiede microfono o nuovi permessi.
+
+L'animazione funziona soltanto durante la riproduzione pronta. Pausa e buffering la fermano; Player coperto, app in background e schermo spento arrestano il ticker. La rimozione delle animazioni di sistema mantiene una forma statica; disattivare l'interruttore elimina sia il disegno sia l'animazione. Il disegno è isolato in un `RepaintBoundary`: nessun blur aggiuntivo, ricostruzione del Player o layout a ogni frame.
+
+Il controllo aggiornamenti continua a usare esclusivamente [doctorloveapp/musify](https://github.com/doctorloveapp/musify/releases/latest). L'avviso non bloccante ora richiede un frame anche quando la UI è inattiva: una nuova versione rilevata dopo l'apertura della Home viene segnalata nella stessa sessione. L'avviso non si ripete ricreando la navigazione e viene rinviato al ritorno in primo piano se necessario. Controllo disattivato significa **nessuna richiesta di rete**; una risposta ancora pendente viene scartata se nel frattempo l'opzione è disabilitata. Le richieste simultanee restano condivise, con timeout di 12 secondi e gestione silenziosa degli errori.
+
+Questa release non cambia il motore audio, Android Auto, Kotlin, MediaStore, Radio, testi, playlist o la politica proxy. Non introduce dipendenze né migrazioni dei dati: aggiunge soltanto una preferenza opzionale nel box delle impostazioni.
 
 ## Radio dal brano — 11.7.3
 
@@ -377,17 +390,17 @@ Build ARM64 offuscata per Samsung Galaxy S26, mantenendo il `versionCode` dichia
 fvm flutter build apk --release --flavor github `
   --target-platform android-arm64 `
   --obfuscate `
-  --split-debug-info=artifacts/symbols/11.7.3-build2018/android-arm64
+  --split-debug-info=artifacts/symbols/11.7.5-build2019/android-arm64
 ```
 
-L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.3+2018` incrementa il `versionCode` a `2018`, rispetto al `2017` precedente.
+L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.5+2019` incrementa il `versionCode` a `2019`, rispetto al `2018` della base stabile 11.7.3.
 
 La directory indicata con `--split-debug-info` contiene la mappa necessaria a simbolizzare gli stack trace della build offuscata. Deve essere archiviata in modo sicuro insieme alla release e non pubblicata come allegato scaricabile. Esempio:
 
 ```bash
 fvm flutter symbolize \
   -i crash_stacktrace.txt \
-  -d artifacts/symbols/11.7.3-build2018/android-arm64/app.android-arm64.symbols
+  -d artifacts/symbols/11.7.5-build2019/android-arm64/app.android-arm64.symbols
 ```
 
 Build APK F-Droid:
@@ -421,29 +434,30 @@ fvm flutter build apk --release --flavor github
 fvm flutter build apk --release --flavor fdroid
 ```
 
-La release **11.7.3+2018** corregge la possibile inclusione di contenuti parlati nella Radio con una sorgente di suggerimenti musicali verificabili. Player, Kotlin, MediaStore, browser/artwork Android Auto, Liquid Glass, CSV, riordino, testi, skip-on-error, filtri opzionali, politica proxy e configurazione della sentinella restano invariati rispetto alla 11.7.2 Ottimizzata. Nessuna migrazione Hive o nuova dipendenza.
+La release **11.7.5+2019** parte dalla **11.7.3+2018**, già collaudata sul dispositivo dall'utente. Aggiunge l'onda decorativa e corregge la notifica degli aggiornamenti; conserva le protezioni della pertinenza musicale Radio e tutte le funzionalità precedenti.
 
-Verifiche locali della 11.7.3:
+Verifiche locali della 11.7.5:
 
-- base di partenza: **11.7.2 Ottimizzata**, con anomalia di pertinenza segnalata dall'utente;
-- suite finale: **282 test Flutter superati**, inclusi **9 nuovi test** del catalogo musicale e della prevenzione di contaminazioni L1/L2;
+- baseline: **282 test Flutter superati** prima delle modifiche;
+- suite finale: **306 test Flutter superati**, inclusi **24 nuovi test** su onda, preferenza persistente, layout, lifecycle e aggiornamenti;
 - `fvm flutter gen-l10n` completato per tutte le 21 lingue supportate;
 - `fvm flutter analyze`: nessun problema;
 - **18 test Python** della sentinella superati, senza modificarne la configurazione;
-- **453 hash SHA-256** dei sorgenti protetti invariati, incluso l'intero handler e il browser Android Auto;
-- collaudo reale della **11.7.3+2018 confermato dall'utente il 1 dicembre 2026**; release classificata stabile;
+- **437 hash SHA-256 invariati**, prima e dopo la build, incluso l'intero handler, browser/artwork Android Auto, Kotlin, Radio, cache, proxy e sentinella;
+- anteprime del Player verificate in modalità chiara e scura, test di spazio compatto/orizzontale e caratteri ingranditi;
+- 120 tick simulati a intervalli di circa 8,33 ms senza ricostruzioni o layout del contenitore: è un test d'isolamento del disegno, non una misurazione dei frame sul dispositivo;
 - APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
 
-I test Radio usano provider e trasporto simulati, senza dipendere dalla rete. Una verifica separata della risposta reale per «Nel Cosi' Blu (Live 2008)» di Zucchero ha validato 50 righe musicali: è una prova puntuale del formato, non la ricostruzione della lista anomala ricevuta sul telefono né una certificazione dell'intero catalogo. Il collaudo hardware della nuova 11.7.3 resta distinto dalle verifiche locali.
+I nuovi test degli aggiornamenti usano un trasporto HTTP simulato: coprono risposta tardiva dopo l'apertura della Home, assenza di richieste con controllo disattivato/offline, disattivazione durante la richiesta e assenza di notifiche duplicate nella stessa sessione. Non sono state eseguite GitHub Actions remote né pubblicazioni automatiche.
 
 Artefatto della release:
 
 ```text
-artifacts/Musify-11.7.3-build2018-samsung-s26-arm64-obfuscated.apk
-SHA-256: 806FAF9B9DE548581D6DE813299CDF5C8CF5A022EA45C91E8D50E064F895C8C8
+artifacts/Musify-11.7.5-build2019-samsung-s26-arm64-obfuscated.apk
+SHA-256: D35B43DBD8ADDFB622AFFE76461496AEABB7CA5D6246A347AC9644DF355494DB
 ```
 
-Package `com.danilo.musify`, `versionName 11.7.3`, `versionCode 2018`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. **La release 11.7.3 è stabile e funzionante secondo il collaudo reale confermato dall'utente il 1 dicembre 2026.** I test automatici e la conferma sul dispositivo restano evidenze distinte; non si attribuiscono ulteriori scenari di prova non descritti dall'utente.
+Package `com.danilo.musify`, `versionName 11.7.5`, `versionCode 2019`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. **Il collaudo hardware della 11.7.5 è da eseguire**, inclusa la fluidità a 120 Hz e il consumo sul Galaxy S26. La conferma della base 11.7.3 non viene estesa automaticamente alla nuova APK.
 
 ## Architettura della musica locale
 

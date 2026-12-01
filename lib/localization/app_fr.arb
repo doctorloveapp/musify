@@ -300,5 +300,7 @@
   "useProxyDescription": "N'utilisez le proxy qu'en cas d'échec de la diffusion en continu ; une utilisation inutile pourrait perturber la lecture.",
   "userPlaylists": "Playlists des Utilisateurs",
   "yes": "Oui",
-  "youtubePlaylistLinkOrId": "Lien ou identifiant d'une playlist YouTube"
+  "youtubePlaylistLinkOrId": "Lien ou identifiant d'une playlist YouTube",
+  "playerWave": "Onde animée du lecteur",
+  "playerWaveDescription": "Afficher une onde décorative pendant la lecture, sans analyse audio."
 }

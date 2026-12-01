@@ -300,5 +300,7 @@
   "useProxyDescription": "Gunakan proksi hanya jika streaming gagal, penggunaan yang tidak perlu dapat mengganggu pemutaran.",
   "userPlaylists": "Daftar putar pengguna",
   "yes": "Ya",
-  "youtubePlaylistLinkOrId": "Tautan atau ID daftar putar YouTube"
+  "youtubePlaylistLinkOrId": "Tautan atau ID daftar putar YouTube",
+  "playerWave": "Gelombang animasi pemutar",
+  "playerWaveDescription": "Tampilkan gelombang dekoratif saat musik diputar. Tanpa analisis audio."
 }

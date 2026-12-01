@@ -300,5 +300,7 @@
   "useProxyDescription": "Используйте прокси только в случае сбоя потоковой передачи, ненужное использование может прервать воспроизведение.",
   "userPlaylists": "Собственные плейлисты",
   "yes": "Да",
-  "youtubePlaylistLinkOrId": "YouTube URL или ID плейлиста"
+  "youtubePlaylistLinkOrId": "YouTube URL или ID плейлиста",
+  "playerWave": "Анимированная волна в плеере",
+  "playerWaveDescription": "Декоративная волна во время воспроизведения, без анализа звука."
 }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 
@@ -296,6 +297,7 @@ class PlayerContentLayout extends StatelessWidget {
     required this.artworkBuilder,
     required this.controls,
     required this.actions,
+    this.wave,
     this.live = false,
     super.key,
   });
@@ -303,6 +305,7 @@ class PlayerContentLayout extends StatelessWidget {
   final Widget Function(double side) artworkBuilder;
   final Widget controls;
   final Widget actions;
+  final Widget? wave;
   final bool live;
 
   @override
@@ -353,8 +356,8 @@ class PlayerContentLayout extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(horizontal, 10, horizontal, 18),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: math.max(0, height - 28)),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: _PlayerBody(
+            allowWave: width >= 350 && height > width && scale <= 1.25,
             children: [
               Column(
                 mainAxisSize: MainAxisSize.min,
@@ -379,10 +382,97 @@ class PlayerContentLayout extends StatelessWidget {
                   child: actions,
                 ),
               ),
+              wave ?? const SizedBox.shrink(),
             ],
           ),
         ),
       );
     },
   );
+}
+
+/// Keeps the original top/footer sizes and positions. Only their leftover gap
+/// belongs to the ornament; small screens still scroll exactly as before.
+/// One linear layout pass, no intrinsic measurements or per-frame layout.
+class _PlayerBody extends MultiChildRenderObjectWidget {
+  const _PlayerBody({required this.allowWave, required super.children});
+
+  final bool allowWave;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPlayerBody(allowWave);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderPlayerBody renderObject,
+  ) {
+    if (renderObject.allowWave != allowWave) {
+      renderObject
+        ..allowWave = allowWave
+        ..markNeedsLayout();
+    }
+  }
+}
+
+class _PlayerBodyParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderPlayerBody extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _PlayerBodyParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _PlayerBodyParentData> {
+  _RenderPlayerBody(this.allowWave);
+
+  bool allowWave;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _PlayerBodyParentData) {
+      child.parentData = _PlayerBodyParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final top = firstChild!;
+    final footer = childAfter(top)!;
+    final wave = childAfter(footer)!;
+    final childConstraints = BoxConstraints(maxWidth: constraints.maxWidth);
+    top.layout(childConstraints, parentUsesSize: true);
+    footer.layout(childConstraints, parentUsesSize: true);
+    size = constraints.constrain(
+      Size(
+        constraints.maxWidth,
+        math.max(constraints.minHeight, top.size.height + footer.size.height),
+      ),
+    );
+    // The footer already includes 24 px of empty top padding.
+    final gap = size.height - top.size.height - footer.size.height + 24;
+    final waveHeight = allowWave && gap >= 44
+        ? math.min<double>(66, gap - 12)
+        : 0.0;
+    final waveWidth = math.min<double>(430, size.width);
+    wave.layout(BoxConstraints.tight(Size(waveWidth, waveHeight)));
+    (top.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(
+      (size.width - top.size.width) / 2,
+      0,
+    );
+    (footer.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(
+      (size.width - footer.size.width) / 2,
+      size.height - footer.size.height,
+    );
+    (wave.parentData! as ContainerBoxParentData<RenderBox>).offset = Offset(
+      (size.width - waveWidth) / 2,
+      top.size.height + (gap - waveHeight) / 2,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }

@@ -29,6 +29,15 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 // Preferences
 
+final playerWaveEnabled = ValueNotifier<bool>(
+  Hive.box('settings').get('playerWaveEnabled', defaultValue: true),
+);
+
+Future<void> setPlayerWaveEnabled(bool enabled) async {
+  await Hive.box('settings').put('playerWaveEnabled', enabled);
+  playerWaveEnabled.value = enabled;
+}
+
 final syncedLyricsEnabled = ValueNotifier<bool>(
   Hive.box('settings').get('syncedLyricsEnabled', defaultValue: true),
 );
@@ -167,6 +176,10 @@ final announcementURL = ValueNotifier<String?>(null);
 void reloadSettingsFromStorage() {
   final settings = Hive.box('settings');
 
+  playerWaveEnabled.value = settings.get(
+    'playerWaveEnabled',
+    defaultValue: true,
+  );
   syncedLyricsEnabled.value = settings.get(
     'syncedLyricsEnabled',
     defaultValue: true,

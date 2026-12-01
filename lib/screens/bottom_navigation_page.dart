@@ -36,6 +36,7 @@ import 'package:musify/utilities/flutter_bottom_sheet.dart'
     show closeCurrentBottomSheet;
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/url_launcher.dart';
+import 'package:musify/widgets/app_update_notice.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/mini_player.dart';
 
@@ -57,7 +58,6 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
 
   /// Track the previously selected shell branch to detect reselects.
   int? _previousShellIndex;
-  String? _notifiedUpdateVersion;
   StreamSubscription<void>? _playbackErrorSubscription;
   DateTime? _lastPlaybackSkipNotice;
 
@@ -91,178 +91,172 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
         icon: FluentIcons.next_24_regular,
       );
     });
-    availableAppUpdate.addListener(_showAvailableUpdate);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _showAvailableUpdate());
   }
 
   @override
   void dispose() {
     youtubeFilterAdvice.notices.removeListener(_showYouTubeFilterAdvice);
     _playbackErrorSubscription?.cancel();
-    availableAppUpdate.removeListener(_showAvailableUpdate);
     super.dispose();
   }
 
-  void _showAvailableUpdate() {
-    final update = availableAppUpdate.value;
-    if (!mounted ||
-        shouldWeCheckUpdates.value != true ||
-        update == null ||
-        _notifiedUpdateVersion == update.version) {
-      return;
-    }
-    _notifiedUpdateVersion = update.version;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || shouldWeCheckUpdates.value != true) return;
-      showToastWithButton(
-        context,
-        '${context.l10n!.appUpdateIsAvailable} '
-        '(${context.l10n!.availableVersion}: ${update.version})',
-        context.l10n!.tapToView,
-        () => unawaited(launchURL(Uri.parse(update.pageUrl))),
-        duration: const Duration(seconds: 8),
-        icon: FluentIcons.arrow_circle_down_24_filled,
-      );
-    });
+  void _showAvailableUpdate(BuildContext context, AppUpdateInfo update) {
+    showToastWithButton(
+      context,
+      '${context.l10n!.appUpdateIsAvailable} '
+      '(${context.l10n!.availableVersion}: ${update.version})',
+      context.l10n!.tapToView,
+      () => unawaited(launchURL(Uri.parse(update.pageUrl))),
+      duration: const Duration(seconds: 8),
+      icon: FluentIcons.arrow_circle_down_24_filled,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      canPop: widget.child.currentIndex == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
+    return AppUpdateNotice(
+      updates: availableAppUpdate,
+      enabled: shouldWeCheckUpdates,
+      session: appUpdateNoticeSession,
+      onAvailable: _showAvailableUpdate,
+      child: PopScope(
+        canPop: widget.child.currentIndex == 0,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
 
-        final currentIndex = widget.child.currentIndex;
-        if (currentIndex != 0) {
-          widget.child.goBranch(0);
-        } else {
-          SystemNavigator.pop();
-        }
-      },
-      child: ValueListenableBuilder<bool>(
-        valueListenable: offlineMode,
-        builder: (context, isOfflineMode, _) {
-          if (_previousOfflineMode != null &&
-              _previousOfflineMode != isOfflineMode) {
-            SchedulerBinding.instance.addPostFrameCallback((_) {
-              _handleOfflineModeChange(isOfflineMode);
-            });
+          final currentIndex = widget.child.currentIndex;
+          if (currentIndex != 0) {
+            widget.child.goBranch(0);
+          } else {
+            SystemNavigator.pop();
           }
-          _previousOfflineMode = isOfflineMode;
-
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final isLargeScreen = MediaQuery.of(context).size.width >= 600;
-              final items = _getNavigationItems(isOfflineMode);
-
-              return Scaffold(
-                body: SafeArea(
-                  child: Row(
-                    children: [
-                      if (isLargeScreen)
-                        LiquidGlassSurface(
-                          borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(28),
-                          ),
-                          showShadow: false,
-                          child: NavigationRail(
-                            backgroundColor: Colors.transparent,
-                            labelType: NavigationRailLabelType.selected,
-                            destinations: items
-                                .map(
-                                  (item) => NavigationRailDestination(
-                                    icon: Icon(item.icon),
-                                    selectedIcon: Icon(item.selectedIcon),
-                                    label: Text(item.label),
-                                  ),
-                                )
-                                .toList(),
-                            selectedIndex: _getCurrentIndex(
-                              items,
-                              isOfflineMode,
-                            ),
-                            onDestinationSelected: (index) =>
-                                _onTabTapped(index, items),
-                          ),
-                        ),
-                      Expanded(
-                        child: StreamBuilder<bool>(
-                          initialData: audioHandler.mediaItem.value != null,
-                          stream: _miniPlayerVisibilityStream,
-                          builder: (context, snapshot) {
-                            final mediaQuery = MediaQuery.of(context);
-                            final isMiniPlayerVisible = snapshot.data ?? false;
-                            final bottomPadding = !isMiniPlayerVisible
-                                ? mediaQuery.padding.bottom
-                                : mediaQuery.padding.bottom +
-                                      miniPlayerTotalHeight;
-
-                            return Stack(
-                              alignment: Alignment.bottomCenter,
-                              children: [
-                                MediaQuery(
-                                  data: mediaQuery.copyWith(
-                                    padding: mediaQuery.padding.copyWith(
-                                      bottom: bottomPadding,
-                                    ),
-                                  ),
-                                  child: widget.child,
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 8,
-                                  ),
-                                  child: MiniPlayer(),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                bottomNavigationBar: !isLargeScreen
-                    ? SafeArea(
-                        top: false,
-                        minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                        child: LiquidGlassSurface(
-                          blur: true,
-                          blurSigma: 19,
-                          variant: LiquidGlassVariant.overlay,
-                          borderRadius: BorderRadius.circular(26),
-                          child: NavigationBar(
-                            backgroundColor: Colors.transparent,
-                            selectedIndex: _getCurrentIndex(
-                              items,
-                              isOfflineMode,
-                            ),
-                            labelBehavior:
-                                languageSetting == const Locale('en', '')
-                                ? NavigationDestinationLabelBehavior
-                                      .onlyShowSelected
-                                : NavigationDestinationLabelBehavior.alwaysHide,
-                            onDestinationSelected: (index) =>
-                                _onTabTapped(index, items),
-                            destinations: items
-                                .map(
-                                  (item) => NavigationDestination(
-                                    icon: Icon(item.icon),
-                                    selectedIcon: Icon(item.selectedIcon),
-                                    label: item.label,
-                                  ),
-                                )
-                                .toList(),
-                          ),
-                        ),
-                      )
-                    : null,
-              );
-            },
-          );
         },
+        child: ValueListenableBuilder<bool>(
+          valueListenable: offlineMode,
+          builder: (context, isOfflineMode, _) {
+            if (_previousOfflineMode != null &&
+                _previousOfflineMode != isOfflineMode) {
+              SchedulerBinding.instance.addPostFrameCallback((_) {
+                _handleOfflineModeChange(isOfflineMode);
+              });
+            }
+            _previousOfflineMode = isOfflineMode;
+
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final isLargeScreen = MediaQuery.of(context).size.width >= 600;
+                final items = _getNavigationItems(isOfflineMode);
+
+                return Scaffold(
+                  body: SafeArea(
+                    child: Row(
+                      children: [
+                        if (isLargeScreen)
+                          LiquidGlassSurface(
+                            borderRadius: const BorderRadius.horizontal(
+                              right: Radius.circular(28),
+                            ),
+                            showShadow: false,
+                            child: NavigationRail(
+                              backgroundColor: Colors.transparent,
+                              labelType: NavigationRailLabelType.selected,
+                              destinations: items
+                                  .map(
+                                    (item) => NavigationRailDestination(
+                                      icon: Icon(item.icon),
+                                      selectedIcon: Icon(item.selectedIcon),
+                                      label: Text(item.label),
+                                    ),
+                                  )
+                                  .toList(),
+                              selectedIndex: _getCurrentIndex(
+                                items,
+                                isOfflineMode,
+                              ),
+                              onDestinationSelected: (index) =>
+                                  _onTabTapped(index, items),
+                            ),
+                          ),
+                        Expanded(
+                          child: StreamBuilder<bool>(
+                            initialData: audioHandler.mediaItem.value != null,
+                            stream: _miniPlayerVisibilityStream,
+                            builder: (context, snapshot) {
+                              final mediaQuery = MediaQuery.of(context);
+                              final isMiniPlayerVisible =
+                                  snapshot.data ?? false;
+                              final bottomPadding = !isMiniPlayerVisible
+                                  ? mediaQuery.padding.bottom
+                                  : mediaQuery.padding.bottom +
+                                        miniPlayerTotalHeight;
+
+                              return Stack(
+                                alignment: Alignment.bottomCenter,
+                                children: [
+                                  MediaQuery(
+                                    data: mediaQuery.copyWith(
+                                      padding: mediaQuery.padding.copyWith(
+                                        bottom: bottomPadding,
+                                      ),
+                                    ),
+                                    child: widget.child,
+                                  ),
+                                  const Padding(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    child: MiniPlayer(),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  bottomNavigationBar: !isLargeScreen
+                      ? SafeArea(
+                          top: false,
+                          minimum: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+                          child: LiquidGlassSurface(
+                            blur: true,
+                            blurSigma: 19,
+                            variant: LiquidGlassVariant.overlay,
+                            borderRadius: BorderRadius.circular(26),
+                            child: NavigationBar(
+                              backgroundColor: Colors.transparent,
+                              selectedIndex: _getCurrentIndex(
+                                items,
+                                isOfflineMode,
+                              ),
+                              labelBehavior:
+                                  languageSetting == const Locale('en', '')
+                                  ? NavigationDestinationLabelBehavior
+                                        .onlyShowSelected
+                                  : NavigationDestinationLabelBehavior
+                                        .alwaysHide,
+                              onDestinationSelected: (index) =>
+                                  _onTabTapped(index, items),
+                              destinations: items
+                                  .map(
+                                    (item) => NavigationDestination(
+                                      icon: Icon(item.icon),
+                                      selectedIcon: Icon(item.selectedIcon),
+                                      label: item.label,
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ),
+                        )
+                      : null,
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }

@@ -5,7 +5,7 @@ repository: https://github.com/doctorloveapp/musify
 issue_tracker: https://github.com/doctorloveapp/musify/issues
 
 publish_to: 'none'
-version: 11.7.3+2018
+version: 11.7.5+2019
 
 environment:
   sdk: '>=3.13.0 <4.0.0'

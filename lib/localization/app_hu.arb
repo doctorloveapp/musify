@@ -300,5 +300,7 @@
   "useProxyDescription": "Csak akkor használd a proxyt, ha a streaming sikertelen, a felesleges használat megszakíthatja a lejátszást.",
   "userPlaylists": "Felhasználói lejátszási listák",
   "yes": "Igen",
-  "youtubePlaylistLinkOrId": "YouTube lejátszási lista vagy azonosító"
+  "youtubePlaylistLinkOrId": "YouTube lejátszási lista vagy azonosító",
+  "playerWave": "Animált hullám a lejátszóban",
+  "playerWaveDescription": "Díszítő hullám megjelenítése lejátszás közben, hangelemzés nélkül."
 }

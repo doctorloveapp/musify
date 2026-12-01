@@ -300,5 +300,7 @@
   "useProxyDescription": "ஸ்ட்ரீமிங் தோல்வியுற்றால் மட்டுமே ப்ராக்ஸியை பயன்படுத்தவும்",
   "userPlaylists": "பயனர் பிளேலிஸ்ட்கள்",
   "yes": "ஆம்",
-  "youtubePlaylistLinkOrId": "YouTube பிளேலிஸ்ட் இணைப்பு அல்லது ID"
+  "youtubePlaylistLinkOrId": "YouTube பிளேலிஸ்ட் இணைப்பு அல்லது ID",
+  "playerWave": "பிளேயரில் அசையும் அலை",
+  "playerWaveDescription": "இசை இயங்கும்போது அலங்கார அலையைக் காட்டு. ஒலிப் பகுப்பாய்வு இல்லை."
 }

@@ -300,5 +300,7 @@
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "사용자 재생목록",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "유튜브 재생목록 링크 또는 ID "
+  "youtubePlaylistLinkOrId": "유튜브 재생목록 링크 또는 ID ",
+  "playerWave": "플레이어 파형 애니메이션",
+  "playerWaveDescription": "재생 중 장식용 파형을 표시합니다. 오디오를 분석하지 않습니다."
 }

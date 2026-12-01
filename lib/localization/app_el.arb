@@ -300,5 +300,7 @@
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "Λίστες αναπαραγωγής χρήστη",
   "yes": "Ναι",
-  "youtubePlaylistLinkOrId": "YouTube playlist link or ID "
+  "youtubePlaylistLinkOrId": "YouTube playlist link or ID ",
+  "playerWave": "Κινούμενο κύμα αναπαραγωγής",
+  "playerWaveDescription": "Διακοσμητικό κύμα κατά την αναπαραγωγή, χωρίς ανάλυση ήχου."
 }

@@ -300,5 +300,7 @@
   "useProxyDescription": "ストリーミングに失敗した場合のみプロキシを使用してください。不必要な使用は再生に問題を引き起こす可能性があります。",
   "userPlaylists": "ユーザープレイリスト",
   "yes": "はい",
-  "youtubePlaylistLinkOrId": "YouTubeプレイリストのリンクまたはID"
+  "youtubePlaylistLinkOrId": "YouTubeプレイリストのリンクまたはID",
+  "playerWave": "プレーヤーの波アニメーション",
+  "playerWaveDescription": "再生中に装飾的な波を表示します。音声の解析は行いません。"
 }

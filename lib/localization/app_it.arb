@@ -368,5 +368,7 @@
   "skipUnplayableSongs": "Salta brani non riproducibili",
   "skipUnplayableSongsDescription": "Passa automaticamente al brano successivo se la riproduzione fallisce.",
   "unplayableSongSkipped": "Brano non riproducibile, salto al successivo.",
-  "nowPlaying": "In riproduzione"
+  "nowPlaying": "In riproduzione",
+  "playerWave": "Onda animata nel player",
+  "playerWaveDescription": "Mostra un’onda decorativa durante la riproduzione, senza analizzare l’audio."
 }

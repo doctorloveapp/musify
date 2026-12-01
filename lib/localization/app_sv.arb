@@ -300,5 +300,7 @@
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "Användarspellistor",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "Länk eller ID för YouTube-spellista"
+  "youtubePlaylistLinkOrId": "Länk eller ID för YouTube-spellista",
+  "playerWave": "Animerad våg i spelaren",
+  "playerWaveDescription": "Visa en dekorativ våg vid uppspelning. Ingen ljudanalys."
 }

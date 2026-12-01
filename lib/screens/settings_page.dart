@@ -48,6 +48,7 @@ import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/custom_bar.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
+import 'package:musify/widgets/now_playing/player_wave_setting.dart';
 import 'package:musify/widgets/section_header.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -175,6 +176,7 @@ class SettingsPage extends StatelessWidget {
           FluentIcons.data_histogram_24_regular,
           onTap: () => context.push('/settings/equalizer'),
         ),
+        const PlayerWaveSetting(),
         ValueListenableBuilder<bool>(
           valueListenable: skipUnplayableSongs,
           builder: (_, value, __) => CustomBar(

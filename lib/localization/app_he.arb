@@ -300,5 +300,7 @@
   "useProxyDescription": "השתמש בפרוקסי רק כאשר ההזרמה נכשלת. שימוש מיותר עלול לפגוע בהפעלה.",
   "userPlaylists": "פלייליסטים של משתמש",
   "yes": "כן",
-  "youtubePlaylistLinkOrId": "קישור או מזהה של פלייליסט YouTube"
+  "youtubePlaylistLinkOrId": "קישור או מזהה של פלייליסט YouTube",
+  "playerWave": "גל מונפש בנגן",
+  "playerWaveDescription": "הצגת גל דקורטיבי בזמן הנגינה, ללא ניתוח שמע."
 }

@@ -368,5 +368,7 @@
   "skipUnplayableSongs": "Skip unplayable songs",
   "skipUnplayableSongsDescription": "Automatically move to the next song when playback fails.",
   "unplayableSongSkipped": "Song cannot be played, skipping to the next one.",
-  "nowPlaying": "Now playing"
+  "nowPlaying": "Now playing",
+  "playerWave": "Animated player wave",
+  "playerWaveDescription": "Show a decorative wave while music plays. No audio analysis."
 }

@@ -300,5 +300,7 @@
   "useProxyDescription": "Use the proxy only when streaming fails, unnecessary use may break playback.",
   "userPlaylists": "उपयोगकर्ता की प्लेलिस्ट्स",
   "yes": "Yes",
-  "youtubePlaylistLinkOrId": "YouTube प्लेलिस्ट लिंक या ID"
+  "youtubePlaylistLinkOrId": "YouTube प्लेलिस्ट लिंक या ID",
+  "playerWave": "प्लेयर में एनिमेटेड तरंग",
+  "playerWaveDescription": "संगीत बजने पर सजावटी तरंग दिखाएँ। ऑडियो का विश्लेषण नहीं होता।"
 }

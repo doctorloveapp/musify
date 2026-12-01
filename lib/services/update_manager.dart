@@ -54,9 +54,10 @@ Future<void> restoreCachedAppUpdateState() async {
       releasePageUrl;
 
   if (version != null && isLatestVersionHigher(appVersion, version)) {
+    if (shouldWeCheckUpdates.value != true) return;
     availableAppUpdate.value = AppUpdateInfo(
       version: version,
-      pageUrl: pageUrl,
+      pageUrl: _releasePageUrl(pageUrl),
     );
     return;
   }
@@ -68,7 +69,7 @@ Future<void> restoreCachedAppUpdateState() async {
 ///
 /// This method is intentionally silent: the only observable update is
 /// [availableAppUpdate], consumed by the settings indicator and app SnackBar.
-Future<AppUpdateInfo?> checkAppUpdates() {
+Future<AppUpdateInfo?> checkAppUpdates({http.Client? client}) {
   if (isFdroidBuild ||
       shouldWeCheckUpdates.value != true ||
       offlineMode.value) {
@@ -78,22 +79,29 @@ Future<AppUpdateInfo?> checkAppUpdates() {
   final pending = _checkInFlight;
   if (pending != null) return pending;
 
-  final operation = _checkAppUpdates();
+  final operation = _checkAppUpdates(client);
   _checkInFlight = operation;
   return operation.whenComplete(() {
     if (identical(_checkInFlight, operation)) _checkInFlight = null;
   });
 }
 
-Future<AppUpdateInfo?> _checkAppUpdates() async {
+Future<AppUpdateInfo?> _checkAppUpdates(http.Client? injectedClient) async {
+  final client = injectedClient ?? http.Client();
   try {
-    final response = await http.get(
-      Uri.parse(releasesUrl),
-      headers: const {
-        'Accept': 'application/vnd.github+json',
-        'X-GitHub-Api-Version': '2022-11-28',
-      },
-    );
+    final response = await client
+        .get(
+          Uri.parse(releasesUrl),
+          headers: const {
+            'Accept': 'application/vnd.github+json',
+            'X-GitHub-Api-Version': '2022-11-28',
+          },
+        )
+        .timeout(const Duration(seconds: 12));
+
+    // Disabling automatic checks while a request is pending must suppress its
+    // result too, not just future requests.
+    if (shouldWeCheckUpdates.value != true || offlineMode.value) return null;
 
     if (response.statusCode != 200) {
       logger.log('Silent update check returned HTTP ${response.statusCode}');
@@ -113,9 +121,7 @@ Future<AppUpdateInfo?> _checkAppUpdates() async {
     final rawPageUrl = release['html_url']?.toString().trim();
     final update = AppUpdateInfo(
       version: latestVersion,
-      pageUrl: rawPageUrl == null || rawPageUrl.isEmpty
-          ? releasePageUrl
-          : rawPageUrl,
+      pageUrl: _releasePageUrl(rawPageUrl),
     );
     availableAppUpdate.value = update;
     await addOrUpdateData<String>(
@@ -128,6 +134,10 @@ Future<AppUpdateInfo?> _checkAppUpdates() async {
       _cachedUpdateUrlKey,
       update.pageUrl,
     );
+    if (shouldWeCheckUpdates.value != true) {
+      await clearAppUpdateAvailability();
+      return null;
+    }
     return update;
   } catch (error, stackTrace) {
     logger.log(
@@ -136,7 +146,22 @@ Future<AppUpdateInfo?> _checkAppUpdates() async {
       stackTrace: stackTrace,
     );
     return availableAppUpdate.value;
+  } finally {
+    if (injectedClient == null) client.close();
   }
+}
+
+String _releasePageUrl(String? value) {
+  final uri = Uri.tryParse(value ?? '')?.normalizePath();
+  if (uri != null &&
+      uri.scheme == 'https' &&
+      uri.host == 'github.com' &&
+      uri.userInfo.isEmpty &&
+      !uri.hasPort &&
+      uri.path.startsWith('/doctorloveapp/musify/releases/')) {
+    return uri.toString();
+  }
+  return releasePageUrl;
 }
 
 Future<void> clearAppUpdateAvailability() async {

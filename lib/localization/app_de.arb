@@ -300,5 +300,7 @@
   "useProxyDescription": "Nutze den Proxy nur, wenn das Streaming fehlschlägt, unnötiger Gebrauch könnte die Wiedergabe beeinträchtigen.",
   "userPlaylists": "Deine Playlists",
   "yes": "Ja",
-  "youtubePlaylistLinkOrId": "Youtube-Playlist-Link oder ID einer Youtube-Playlist"
+  "youtubePlaylistLinkOrId": "Youtube-Playlist-Link oder ID einer Youtube-Playlist",
+  "playerWave": "Animierte Welle im Player",
+  "playerWaveDescription": "Dekorative Welle bei der Wiedergabe anzeigen. Keine Audioanalyse."
 }

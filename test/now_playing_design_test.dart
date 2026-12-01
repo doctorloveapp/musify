@@ -23,6 +23,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/theme/app_themes.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
+import 'package:musify/widgets/now_playing/player_wave.dart';
 import 'package:musify/widgets/song_bar.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -260,6 +261,7 @@ void main() {
         await mount(tester, brightness: brightness);
         expect(find.text(metadata.title), findsOneWidget);
         expect(find.text('In riproduzione'), findsOneWidget);
+        expect(find.byType(DecorativePlayerWave), findsOneWidget);
         expect(find.byType(BackdropFilter), findsOneWidget);
         for (final button in tester.widgetList<PlayerGlassButton>(
           find.byType(PlayerGlassButton),
@@ -275,7 +277,7 @@ void main() {
           final image = await boundary.toImage(pixelRatio: 2);
           final png = await image.toByteData(format: ui.ImageByteFormat.png);
           final file = File(
-            'artifacts/player-11.5.4-' + brightness.name + '.png',
+            'artifacts/player-11.7.5-' + brightness.name + '.png',
           );
           await file.parent.create(recursive: true);
           await file.writeAsBytes(png!.buffer.asUint8List());

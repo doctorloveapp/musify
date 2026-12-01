@@ -31,6 +31,7 @@ import 'package:musify/widgets/now_playing/bottom_actions_row.dart';
 import 'package:musify/widgets/now_playing/now_playing_artwork.dart';
 import 'package:musify/widgets/now_playing/now_playing_controls.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
+import 'package:musify/widgets/now_playing/player_wave.dart';
 import 'package:musify/widgets/queue_list_view.dart';
 import 'package:musify/widgets/song_bar.dart';
 
@@ -65,6 +66,10 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   }
                   final content = PlayerContentLayout(
                     live: metadata.extras?['isLive'] == true,
+                    wave: PlayerWave(
+                      playback: audioHandler.playbackState,
+                      initialState: audioHandler.playbackState.value,
+                    ),
                     artworkBuilder: (side) => NowPlayingArtwork(
                       dimension: side,
                       metadata: metadata,

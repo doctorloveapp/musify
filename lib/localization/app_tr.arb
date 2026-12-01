@@ -300,5 +300,7 @@
   "useProxyDescription": "Yalnızca bağlantı sorunları olduğunda proxy kullanın, gereksiz kullanım müzik oynatmayı bir ihtimal bozabilir.",
   "userPlaylists": "Kullanıcı Listeleri",
   "yes": "Evet",
-  "youtubePlaylistLinkOrId": "YouTube listesi bağlantısı veya ID'si"
+  "youtubePlaylistLinkOrId": "YouTube listesi bağlantısı veya ID'si",
+  "playerWave": "Oynatıcıda animasyonlu dalga",
+  "playerWaveDescription": "Müzik çalarken dekoratif dalga göster. Ses analizi yapılmaz."
 }
