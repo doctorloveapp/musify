@@ -1,9 +1,7 @@
 import 'package:musify/services/artist_service.dart';
-import 'package:musify/services/proxy_manager.dart';
+import 'package:musify/services/radio_music_catalog.dart';
 import 'package:musify/services/song_album_service.dart';
 import 'package:musify/services/song_radio_service.dart';
-import 'package:musify/utilities/formatter.dart';
-import 'package:musify/utilities/song_source.dart';
 import 'package:youtube_music_explode_dart/youtube_music_explode_dart.dart';
 
 /// Uses the fork's existing clients and source resolvers. No playback manifests,
@@ -14,29 +12,20 @@ class YouTubeRadioCatalog implements RadioCatalog {
     Future<Map<String, dynamic>?> Function(String)? albumFor,
     Future<List<MusicArtist>> Function(String)? artistsFor,
     Future<MusicArtistProfile> Function(String)? profileFor,
+    RadioMusicCatalog? musicRadio,
   }) : _albumIdFor = albumIdFor ?? SongAlbumService.instance.resolve,
        _albumFor = albumFor ?? getArtistAlbum,
        _artistsFor = artistsFor ?? ytMusicClient.music.searchArtists,
-       _profileFor = profileFor ?? ytMusicClient.music.getArtistProfile;
+       _profileFor = profileFor ?? ytMusicClient.music.getArtistProfile,
+       _musicRadio = musicRadio ?? RadioMusicCatalog();
+  final RadioMusicCatalog _musicRadio;
   final Future<String?> Function(Map) _albumIdFor;
   final Future<Map<String, dynamic>?> Function(String) _albumFor;
   final Future<List<MusicArtist>> Function(String) _artistsFor;
   final Future<MusicArtistProfile> Function(String) _profileFor;
   @override
-  Future<List<Map>> related(Map song, RadioRequest request) async {
-    if (!canStartSongRadio(song)) return [];
-    final video = await request.run(
-      () => ytClient.videos.get(songIdentity(song)),
-    );
-    if (video == null) return [];
-    final related = await request.run(
-      () => ytClient.videos.getRelatedVideos(video),
-    );
-    return [
-      for (final (index, item) in (related ?? const []).take(65).indexed)
-        returnSongLayout(index, item),
-    ];
-  }
+  Future<List<Map>> related(Map song, RadioRequest request) =>
+      _musicRadio.related(song, request);
 
   @override
   Future<List<RadioArtistTrack>> discography(
@@ -75,6 +64,7 @@ class YouTubeRadioCatalog implements RadioCatalog {
             'artist': name,
             'albumId': album['ytid'],
             'album': album['title'],
+            'radioMusicVerified': true,
           }, role),
         );
       }

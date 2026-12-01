@@ -5,7 +5,7 @@
 
   **Streaming, playlist e musica locale in un unico player per Android.**
 
-  [![Versione](https://img.shields.io/badge/versione-11.7.2-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
+  [![Versione](https://img.shields.io/badge/versione-11.7.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
   [![Android](https://img.shields.io/badge/Android-7--16-black?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
   [![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
   [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square&color=D4AF37)](LICENSE)
@@ -104,7 +104,13 @@ La prima voce è **Vai all'album**, al posto di **Riproduci successivo**. Se il 
 
 Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album esistente. Per contenuti senza un album disponibile compare una SnackBar non bloccante. I file locali non mostrano album, artista o download remoto; nel Player non sono presenti rimozione dalla playlist, rinomina o altre azioni prive di contesto esplicito. La navigazione online non avvia lookup quando è attiva la modalità offline.
 
-## Radio dal brano — 11.7.2
+## Radio dal brano — 11.7.3
+
+La **11.7.3+2018** rafforza la pertinenza musicale: i suggerimenti vengono ora dal catalogo YouTube Music con tipo musicale e collegamento all'artista espliciti. Podcast, video generici, pubblicità e righe senza evidenza musicale vengono esclusi prima di entrare nella lista o diventare seed di espansione. Le registrazioni live finite restano ammesse. Se il catalogo non risponde, la Radio non ripiega sui video correlati generici di YouTube: usa i risultati musicali disponibili oppure comunica l'indisponibilità. Non applica blacklist di parole che penalizzerebbero titoli musicali legittimi.
+
+Rimangono invariati il limite di 50, la deadline di 12 secondi, l'espansione L2 adattiva, la regola discografica, la continuità audio e il mosaico validato introdotti nella 11.7.2. L'accuratezza dipende comunque dai metadati del catalogo; nessun controllo di questo tipo può garantire una classificazione perfetta dei contenuti pubblicati.
+
+### Migliorie grafiche e di raccolta della 11.7.2
 
 **Variante Ottimizzata, versione invariata 11.7.2+2017:** deadline di generazione di **12 secondi** ed espansione adattiva di livello 2, a gruppi di tre fino a nove candidati, soltanto finché mancano brani e tempo disponibile. Filtri, deduplicazione, varietà e regola discografica restano invariati. Il mosaico verifica le immagini effettivamente decodificate, confronta anche immagini simili provenienti da URL diversi e sostituisce quelle mancanti provando risoluzioni alternative e l'intera lista. Le quattro immagini validate sono conservate per la sessione, senza riscaricamenti o icone sostitutive. Se la fonte non fornisce fisicamente quattro immagini distinte e raggiungibili, vengono mostrate soltanto quelle verificate, senza duplicarle. Sfondo del titolo sempre aderente con padding 10 px, ora meno trasparente (opacità 75–82%). File: `Musify-11.7.2-arm64-Ottimizzata.apk`.
 
@@ -369,17 +375,17 @@ Build ARM64 offuscata per Samsung Galaxy S26, mantenendo il `versionCode` dichia
 fvm flutter build apk --release --flavor github `
   --target-platform android-arm64 `
   --obfuscate `
-  --split-debug-info=artifacts/symbols/11.7.2-build2017/android-arm64
+  --split-debug-info=artifacts/symbols/11.7.3-build2018/android-arm64
 ```
 
-L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.2+2017` incrementa il `versionCode` a `2017`, rispetto al `2016` precedente.
+L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.3+2018` incrementa il `versionCode` a `2018`, rispetto al `2017` precedente.
 
 La directory indicata con `--split-debug-info` contiene la mappa necessaria a simbolizzare gli stack trace della build offuscata. Deve essere archiviata in modo sicuro insieme alla release e non pubblicata come allegato scaricabile. Esempio:
 
 ```bash
 fvm flutter symbolize \
   -i crash_stacktrace.txt \
-  -d artifacts/symbols/11.7.2-build2017/android-arm64/app.android-arm64.symbols
+  -d artifacts/symbols/11.7.3-build2018/android-arm64/app.android-arm64.symbols
 ```
 
 Build APK F-Droid:
@@ -413,28 +419,28 @@ fvm flutter build apk --release --flavor github
 fvm flutter build apk --release --flavor fdroid
 ```
 
-La release **11.7.2+2017** aggiunge Radio dal brano alla base 11.7.0 collaudata. Kotlin, MediaStore, browser/artwork Android Auto, Liquid Glass esistente, CSV, riordino, testi, skip-on-error, filtri opzionali, politica proxy e configurazione della sentinella restano invariati. L'handler Dart riceve un ingresso dedicato alla coda Radio e guardie per il passaggio ad Autoplay. Nessuna migrazione Hive o nuova dipendenza.
+La release **11.7.3+2018** corregge la possibile inclusione di contenuti parlati nella Radio con una sorgente di suggerimenti musicali verificabili. Player, Kotlin, MediaStore, browser/artwork Android Auto, Liquid Glass, CSV, riordino, testi, skip-on-error, filtri opzionali, politica proxy e configurazione della sentinella restano invariati rispetto alla 11.7.2 Ottimizzata. Nessuna migrazione Hive o nuova dipendenza.
 
-Verifiche della base 11.7.2, precedenti alla sola rifinitura grafica:
+Verifiche locali della 11.7.3:
 
-- baseline: **228 test Flutter superati** prima delle modifiche;
-- suite finale: **269 test Flutter superati**, con **41 nuovi test** di servizio/catalogo, selezione, timeout, annullamento, handler/coda, continuità, menu, navigazione e mosaico dark/light;
+- base di partenza: **11.7.2 Ottimizzata**, con anomalia di pertinenza segnalata dall'utente;
+- suite finale: **282 test Flutter superati**, inclusi **9 nuovi test** del catalogo musicale e della prevenzione di contaminazioni L1/L2;
 - `fvm flutter gen-l10n` completato per tutte le 21 lingue supportate;
 - `fvm flutter analyze`: nessun problema;
 - **18 test Python** della sentinella superati, senza modificarne la configurazione;
-- **447 hash SHA-256** dei sorgenti protetti invariati e regione browser Android Auto dell'handler identica alla baseline;
+- **453 hash SHA-256** dei sorgenti protetti invariati, incluso l'intero handler e il browser Android Auto;
 - APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
 
-I nuovi test Radio usano provider e trasporto simulati: verificano anche l'assenza di pausa, seek e reload sul seed già attivo, senza dipendere dalla rete. Non certificano disponibilità del catalogo YouTube né sostituiscono il collaudo su dispositivo. La generazione usa dati parziali quando la fonte è incompleta o supera il budget.
+I test Radio usano provider e trasporto simulati, senza dipendere dalla rete. Una verifica separata della risposta reale per «Nel Cosi' Blu (Live 2008)» di Zucchero ha validato 50 righe musicali: è una prova puntuale del formato, non la ricostruzione della lista anomala ricevuta sul telefono né una certificazione dell'intero catalogo. Il collaudo hardware della nuova 11.7.3 resta distinto dalle verifiche locali.
 
 Artefatto della release:
 
 ```text
-artifacts/Musify-11.7.2-build2017-samsung-s26-arm64-obfuscated.apk
-SHA-256: 1FFCA6A99B1B2BE48D441375B267A5CC9504F9D403505E7E74B71E35EB2A8F17
+artifacts/Musify-11.7.3-build2018-samsung-s26-arm64-obfuscated.apk
+SHA-256: 806FAF9B9DE548581D6DE813299CDF5C8CF5A022EA45C91E8D50E064F895C8C8
 ```
 
-Package `com.danilo.musify`, `versionName 11.7.2`, `versionCode 2017`. Installare come aggiornamento senza disinstallare o cancellare i dati. L'utente ha confermato il superamento dei primi test reali della 11.7.2; la release è classificata **stabile e verificata sul dispositivo**. La variante `Musify-11.7.2-arm64-Modificata.apk` modifica soltanto lo sfondo della label Radio e conserva versione, firma e dati. Le prove precedenti non vengono presentate come nuovi test di questa rifinitura.
+Package `com.danilo.musify`, `versionName 11.7.3`, `versionCode 2018`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. La base 11.7.2 è stata collaudata dall'utente, con l'anomalia musicale qui corretta; **il collaudo hardware della nuova 11.7.3 resta da confermare**, soprattutto ripetendo la Radio dal live di Zucchero. Le verifiche locali non vengono presentate come prove effettuate sul telefono o in auto.
 
 ## Architettura della musica locale
 

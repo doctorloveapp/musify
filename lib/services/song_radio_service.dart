@@ -101,7 +101,8 @@ String radioRecordingKey(Map song) {
 }
 
 bool validRadioCandidate(Map song) {
-  if (!canStartSongRadio(song)) return false;
+  if (!canStartSongRadio(song) || song['radioMusicVerified'] == false)
+    return false;
   final raw = song['duration'];
   final seconds = raw is num ? raw.toDouble() : double.tryParse('$raw');
   return seconds == null || (seconds >= 30 && seconds <= 15 * 60);
