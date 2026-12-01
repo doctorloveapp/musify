@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "பாடலிலிருந்து வானொலியைத் தொடங்கு",
+  "radioLoading": "வானொலி உருவாக்கப்படுகிறது…",
+  "radioCancelled": "வானொலி ரத்தானது. இசை இயக்கம் மாறவில்லை.",
+  "radioUnavailable": "இந்தப் பாடலுக்கான வானொலி இப்போது கிடைக்கவில்லை.",
+  "radioOffline": "வானொலியைத் தொடங்க இணையத்துடன் இணையவும்.",
+  "songRadioTitle": "{title} வானொலி",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "ஆல்பத்திற்குச் செல்",
   "albumUnavailable": "இந்தப் பாடலுக்கான ஆல்பம் கிடைக்கவில்லை",
   "about": "பற்றி",

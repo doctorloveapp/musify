@@ -39,10 +39,12 @@ import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/radio_stations_page.dart';
 import 'package:musify/screens/search_page.dart';
 import 'package:musify/screens/settings_page.dart';
+import 'package:musify/screens/song_radio_page.dart';
 import 'package:musify/screens/time_machine_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/song_radio_service.dart';
 import 'package:musify/widgets/offline_search_placeholder.dart';
 
 class NavigationManager {
@@ -202,6 +204,7 @@ class NavigationManager {
               ),
               _artistRoute(),
               _albumRoute(),
+              _songRadioRoute(),
               GoRoute(
                 path: 'folder/:folderId/:folderName',
                 pageBuilder: (context, state) => _pushPage(
@@ -235,7 +238,7 @@ class NavigationManager {
                 state: state,
               );
             },
-            routes: [_artistRoute(), _albumRoute()],
+            routes: [_artistRoute(), _albumRoute(), _songRadioRoute()],
           ),
         ],
       ),
@@ -260,6 +263,7 @@ class NavigationManager {
               ),
               _artistRoute(),
               _albumRoute(),
+              _songRadioRoute(),
               GoRoute(
                 path: 'radioStations',
                 pageBuilder: (context, state) =>
@@ -381,6 +385,21 @@ class NavigationManager {
   }
 
   /// Path of the page of an artist, inside the tab [context] belongs to.
+  GoRoute _songRadioRoute() => GoRoute(
+    path: 'songRadio/:seedId',
+    pageBuilder: (context, state) => _pushPage(
+      child: SongRadioPage(
+        session: state.extra is SongRadioSession
+            ? state.extra as SongRadioSession
+            : null,
+      ),
+      state: state,
+    ),
+  );
+
+  static String songRadioPath(BuildContext context, String seedId) =>
+      '${basePathFor(context)}/songRadio/${Uri.encodeComponent(seedId)}';
+
   static String artistPath(BuildContext context, String artistId) =>
       '${basePathFor(context)}/artist/${Uri.encodeComponent(artistId)}';
 

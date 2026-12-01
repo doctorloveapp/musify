@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Dalrádió indítása",
+  "radioLoading": "Rádió összeállítása…",
+  "radioCancelled": "Rádió megszakítva. A lejátszás változatlan.",
+  "radioUnavailable": "Ehhez a dalhoz most nem érhető el rádió.",
+  "radioOffline": "A dalrádióhoz internetkapcsolat szükséges.",
+  "songRadioTitle": "{title} rádiója",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Ugrás az albumhoz",
   "albumUnavailable": "Ehhez a dalhoz nem érhető el album",
   "about": "Névjegy",

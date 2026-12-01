@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "播放歌曲电台",
+  "radioLoading": "正在创建电台…",
+  "radioCancelled": "已取消电台，当前播放保持不变。",
+  "radioUnavailable": "此歌曲的电台暂不可用。",
+  "radioOffline": "请连接互联网以启动歌曲电台。",
+  "songRadioTitle": "{title}的电台",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "转到专辑",
   "albumUnavailable": "此歌曲暂无可用专辑",
   "about": "关于",

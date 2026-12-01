@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Увімкнути радіо за треком",
+  "radioLoading": "Створення радіо…",
+  "radioCancelled": "Радіо скасовано. Відтворення не змінено.",
+  "radioUnavailable": "Радіо за цим треком наразі недоступне.",
+  "radioOffline": "Для запуску радіо підключіться до інтернету.",
+  "songRadioTitle": "Радіо за треком {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Перейти до альбому",
   "albumUnavailable": "Альбом для цієї пісні недоступний",
   "about": "Про додаток",

@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Starta låtradio",
+  "radioLoading": "Skapar din radio…",
+  "radioCancelled": "Radion avbröts. Uppspelningen är oförändrad.",
+  "radioUnavailable": "Radio för låten är inte tillgänglig just nu.",
+  "radioOffline": "Anslut till internet för att starta låtradio.",
+  "songRadioTitle": "Radio från {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Gå till album",
   "albumUnavailable": "Album är inte tillgängligt för den här låten",
   "about": "Om",

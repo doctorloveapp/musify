@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Έναρξη ραδιοφώνου από το τραγούδι",
+  "radioLoading": "Δημιουργία ραδιοφώνου…",
+  "radioCancelled": "Η δημιουργία ακυρώθηκε. Η αναπαραγωγή συνεχίζεται.",
+  "radioUnavailable": "Το ραδιόφωνο δεν είναι διαθέσιμο τώρα.",
+  "radioOffline": "Απαιτείται σύνδεση για το ραδιόφωνο τραγουδιού.",
+  "songRadioTitle": "Ραδιόφωνο του {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Μετάβαση στο άλμπουμ",
   "albumUnavailable": "Δεν υπάρχει διαθέσιμο άλμπουμ για αυτό το τραγούδι",
   "about": "Σχετικά",

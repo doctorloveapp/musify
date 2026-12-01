@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Mulai radio dari lagu",
+  "radioLoading": "Menyiapkan radio…",
+  "radioCancelled": "Radio dibatalkan. Pemutaran tidak berubah.",
+  "radioUnavailable": "Radio lagu ini belum tersedia saat ini.",
+  "radioOffline": "Hubungkan ke internet untuk memulai radio lagu.",
+  "songRadioTitle": "Radio dari {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Buka album",
   "albumUnavailable": "Album tidak tersedia untuk lagu ini",
   "about": "Tentang",

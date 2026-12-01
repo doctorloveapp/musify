@@ -36,6 +36,8 @@ import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/song_album_service.dart';
+import 'package:musify/services/song_radio_action.dart';
+import 'package:musify/services/song_radio_service.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
@@ -59,6 +61,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   bool canRemove = false,
   String? removeMenuLabel,
   bool showGoToArtist = false,
+  bool showSongRadio = false,
 }) {
   final l10n = context.l10n!;
   final addToQueueText = l10n.addToQueue;
@@ -85,6 +88,14 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         value: 'go_to_artist',
         icon: FluentIcons.person_24_regular,
         label: l10n.goToArtist,
+        colorScheme: colorScheme,
+        wrapLabel: true,
+      ),
+    if (showSongRadio)
+      buildPopupMenuItem<String>(
+        value: 'start_song_radio',
+        icon: Icons.radio_outlined,
+        label: l10n.startSongRadio,
         colorScheme: colorScheme,
         wrapLabel: true,
       ),
@@ -315,6 +326,7 @@ class SongMenuButton extends StatefulWidget {
     this.isCurrent,
     this.albumService,
     this.albumLoader,
+    this.radioService,
   });
   final Map song;
   final bool player, showQueueActions, isRecentSong;
@@ -325,6 +337,7 @@ class SongMenuButton extends StatefulWidget {
   final bool Function()? isCurrent;
   final SongAlbumService? albumService;
   final Future<Map<String, dynamic>?> Function(String)? albumLoader;
+  final SongRadioService? radioService;
   @override
   State<SongMenuButton> createState() => _SongMenuButtonState();
 }
@@ -337,6 +350,7 @@ class _SongMenuButtonState extends State<SongMenuButton> {
   late final _download = widget.downloadStatus ?? ValueNotifier(false);
   String get _id => songIdentity(widget.song) ?? '';
   bool _openingAlbum = false;
+  bool _openingRadio = false;
   @override
   void initState() {
     super.initState();
@@ -367,6 +381,22 @@ class _SongMenuButtonState extends State<SongMenuButton> {
 
   Future<void> _select(String value) async {
     if (!mounted) return;
+    if (value == 'start_song_radio') {
+      if (_openingRadio) return;
+      _openingRadio = true;
+      try {
+        await startRadioFromSong(
+          context,
+          widget.song,
+          fromPlayer: widget.player,
+          isCurrent: widget.isCurrent,
+          service: widget.radioService,
+        );
+      } finally {
+        _openingRadio = false;
+      }
+      return;
+    }
     if (value == 'go_to_album') {
       if (_openingAlbum || SongAlbumService.isLocalTrack(widget.song)) return;
       final id = _id;
@@ -428,6 +458,7 @@ class _SongMenuButtonState extends State<SongMenuButton> {
         songOfflineStatus: _offline,
         songDownloadStatus: _download,
         showQueueActions: widget.showQueueActions,
+        showSongRadio: canStartSongRadio(widget.song),
         isDeviceLocal: SongAlbumService.isLocalTrack(widget.song),
         isRecentSong: !widget.player && widget.isRecentSong,
         canRename: !widget.player && widget.onRename != null,

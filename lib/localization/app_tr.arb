@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Şarkı radyosunu başlat",
+  "radioLoading": "Radyo oluşturuluyor…",
+  "radioCancelled": "Radyo iptal edildi. Çalma değişmedi.",
+  "radioUnavailable": "Bu şarkının radyosu şu anda kullanılamıyor.",
+  "radioOffline": "Şarkı radyosu için internete bağlanın.",
+  "songRadioTitle": "{title} radyosu",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Albüme git",
   "albumUnavailable": "Bu şarkı için albüm mevcut değil",
   "about": "Hakkında",

@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Start song radio",
+  "radioLoading": "Creating your radio…",
+  "radioCancelled": "Radio cancelled. Your playback is unchanged.",
+  "radioUnavailable": "Radio is currently unavailable for this song.",
+  "radioOffline": "Connect to the internet to start song radio.",
+  "songRadioTitle": "Radio of {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Go to album",
   "albumUnavailable": "Album not available for this song",
   "about": "About",

@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "この曲のラジオを開始",
+  "radioLoading": "ラジオを作成しています…",
+  "radioCancelled": "ラジオをキャンセルしました。再生は変更されていません。",
+  "radioUnavailable": "この曲のラジオは現在利用できません。",
+  "radioOffline": "ラジオを開始するにはインターネットに接続してください。",
+  "songRadioTitle": "{title} のラジオ",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "アルバムを開く",
   "albumUnavailable": "この曲のアルバムは利用できません",
   "about": "アプリについて",

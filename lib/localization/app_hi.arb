@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "गाने से रेडियो शुरू करें",
+  "radioLoading": "रेडियो बनाया जा रहा है…",
+  "radioCancelled": "रेडियो रद्द हुआ। मौजूदा प्लेबैक नहीं बदला है।",
+  "radioUnavailable": "इस गाने का रेडियो अभी उपलब्ध नहीं है।",
+  "radioOffline": "रेडियो शुरू करने के लिए इंटरनेट से जुड़ें।",
+  "songRadioTitle": "{title} का रेडियो",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "एल्बम पर जाएँ",
   "albumUnavailable": "इस गाने के लिए एल्बम उपलब्ध नहीं है",
   "about": "के बारे में",

@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Radio zum Titel starten",
+  "radioLoading": "Radio wird erstellt…",
+  "radioCancelled": "Radio abgebrochen. Die Wiedergabe bleibt unverändert.",
+  "radioUnavailable": "Radio ist momentan nicht verfügbar.",
+  "radioOffline": "Für das Titelradio ist eine Internetverbindung erforderlich.",
+  "songRadioTitle": "Radio zu {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Zum Album",
   "albumUnavailable": "Für diesen Titel ist kein Album verfügbar",
   "about": "Über",

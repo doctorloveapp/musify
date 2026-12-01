@@ -38,6 +38,7 @@ import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/playback_error_recovery.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/song_radio_service.dart';
 import 'package:musify/services/youtube_filter_advice.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:musify/utilities/map_utils.dart';
@@ -49,7 +50,7 @@ import 'package:musify/utilities/song_source.dart';
 import 'package:rxdart/rxdart.dart';
 
 class MusifyAudioHandler extends BaseAudioHandler {
-  MusifyAudioHandler({AudioPlayer? player}) {
+  MusifyAudioHandler({AudioPlayer? player, this.autoplayLoader}) {
     _androidEqualizer = AndroidEqualizer();
     audioPlayer =
         player ??
@@ -84,6 +85,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   late final AndroidEqualizer _androidEqualizer;
   late final AudioPlayer audioPlayer;
+  final Future<void> Function(String)? autoplayLoader;
   bool _equalizerInitialized = false;
   Future<bool>? _equalizerInitFuture;
   DateTime _equalizerRetryNotBefore = DateTime.fromMillisecondsSinceEpoch(0);
@@ -101,6 +103,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
       BehaviorSubject<List<Map>>.seeded([]);
   final QueueEntryIdManager _queueEntryIds = QueueEntryIdManager();
   int _currentQueueIndex = 0;
+  bool _songRadioActive = false;
+  int _queueGeneration = 0;
   int _currentLoadingIndex = -1;
   int _currentLoadingTransitionId = -1;
   bool _isUpdatingState = false;
@@ -907,14 +911,15 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   Future<void> _backgroundAddSongsToQueue() async {
     // Fire and forget - this runs as a background task without blocking playback
-    if (offlineMode.value) return;
+    if (offlineMode.value || (_songRadioActive && hasNext)) return;
+    final generation = _queueGeneration;
 
     // Use microtask to avoid blocking the current operation
     unawaited(
       Future.microtask(() async {
         try {
           // Only add songs if we're still playing
-          if (!audioPlayer.playing) {
+          if (!audioPlayer.playing || generation != _queueGeneration) {
             return;
           }
 
@@ -924,7 +929,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
           }
 
           // Fetch similar songs silently in the background
-          await getSimilarSong(baseSong['ytid']).timeout(
+          await (autoplayLoader ?? getSimilarSong)(baseSong['ytid']).timeout(
             const Duration(seconds: 10),
             onTimeout: () {
               logger.log('Background song fetch timed out');
@@ -933,7 +938,9 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
           // If we got a recommendation, add it to the queue
           // But only if still playing (user might have paused during fetch)
-          if (!audioPlayer.playing) {
+          if (!audioPlayer.playing ||
+              generation != _queueGeneration ||
+              (_songRadioActive && hasNext)) {
             return;
           }
 
@@ -1101,6 +1108,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
     try {
       final manuallyAddedSongs = replace ? _getUnplayedManualSongs() : <Map>[];
       if (replace) {
+        _songRadioActive = false;
+        _queueGeneration++;
         _playbackErrorRecovery.reset();
         _queueList.clear();
         _originalQueueList.clear();
@@ -1288,6 +1297,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   void clearQueue() {
     try {
+      _songRadioActive = false;
+      _queueGeneration++;
       final currentSong =
           _currentQueueIndex >= 0 && _currentQueueIndex < _queueList.length
           ? cloneMap(_queueList[_currentQueueIndex])
@@ -1555,6 +1566,74 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   Stream<List<Map>> get queueAsMapStream => _queueMapStream.stream;
+
+  /// Radio replaces future entries, never the active source of the same song.
+  /// In particular there is no position threshold, seek, pause or play in that
+  /// branch: starting a radio at 0:01 is as seamless as starting it at 2:00.
+  Future<bool> startSongRadio(List<Map> songs, {int startIndex = 0}) async {
+    if (songs.isEmpty ||
+        songs.length > 50 ||
+        startIndex < 0 ||
+        startIndex >= songs.length ||
+        songs.any((song) => !canStartSongRadio(song)))
+      return false;
+    final target = songs[startIndex];
+    final activeSource = audioPlayer.sequenceState.currentSource?.tag;
+    final preserveSource =
+        audioPlayer.playing &&
+        audioPlayer.processingState != ProcessingState.completed &&
+        activeSource is MediaItem &&
+        mediaItemMatchesSong(activeSource, target);
+    final sameQueueEntry = songIdentity(currentSong) == songIdentity(target);
+    final playingEntry = !preserveSource
+        ? null
+        : sameQueueEntry
+        ? currentSong
+        : {
+            ...target,
+            ...mediaItemToMap(activeSource),
+            'queueEntryId': activeSource.id,
+          };
+    final nextQueue = [
+      for (final (index, song) in songs.indexed)
+        if (index == startIndex && playingEntry != null)
+          playingEntry
+        else
+          _queueEntryIds.createSong(song),
+    ];
+    _queueGeneration++;
+    _songRadioActive = true;
+    _playbackErrorRecovery.reset();
+    // Discard any old in-flight loader's right to update the new queue.
+    if (!preserveSource || !sameQueueEntry) {
+      _songTransitionCounter++;
+      _currentLoadingIndex = -1;
+      _currentLoadingTransitionId = -1;
+    } else if (_currentLoadingIndex >= 0) {
+      // Playback can start before its async handoff finishes. Keep that
+      // transition valid, only remapping its entry to the new queue.
+      _currentLoadingIndex = startIndex;
+    }
+    _queueList
+      ..clear()
+      ..addAll(nextQueue);
+    _originalQueueList
+      ..clear()
+      ..addAll(cloneMaps(_queueList));
+    _currentQueueIndex = startIndex;
+    shuffleNotifier.value = false;
+    unawaited(Hive.box('settings').put('shuffleEnabled', false));
+    _resetPreloadingState();
+    _updateQueueMediaItems();
+    if (preserveSource) {
+      _updatePlaybackState();
+      _preloadUpcomingSongs();
+      return true;
+    }
+    await _playFromQueue(startIndex);
+    return _lastError == null;
+  }
+
   int get currentQueueIndex => _currentQueueIndex;
   Map? get currentSong =>
       _currentQueueIndex >= 0 && _currentQueueIndex < _queueList.length

@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Включить радио по треку",
+  "radioLoading": "Создание радио…",
+  "radioCancelled": "Радио отменено. Воспроизведение не изменено.",
+  "radioUnavailable": "Радио по этому треку сейчас недоступно.",
+  "radioOffline": "Для запуска радио подключитесь к интернету.",
+  "songRadioTitle": "Радио по треку {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Перейти к альбому",
   "albumUnavailable": "Альбом для этой песни недоступен",
   "about": "О приложении",

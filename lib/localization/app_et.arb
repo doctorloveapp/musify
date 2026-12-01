@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "Alusta loo raadiot",
+  "radioLoading": "Raadio loomine…",
+  "radioCancelled": "Raadio tühistatud. Taasesitus jätkub muutumatult.",
+  "radioUnavailable": "Selle loo raadio pole praegu saadaval.",
+  "radioOffline": "Loo raadio vajab internetiühendust.",
+  "songRadioTitle": "Loo {title} raadio",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "Mine albumi juurde",
   "albumUnavailable": "Selle loo album pole saadaval",
   "about": "Rakendusest",

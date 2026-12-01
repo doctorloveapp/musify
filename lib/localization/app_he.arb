@@ -1,4 +1,17 @@
 {
+  "startSongRadio": "הפעלת רדיו מהשיר",
+  "radioLoading": "יצירת תחנת רדיו…",
+  "radioCancelled": "הרדיו בוטל. הניגון נותר ללא שינוי.",
+  "radioUnavailable": "רדיו לשיר זה אינו זמין כרגע.",
+  "radioOffline": "נדרש חיבור לאינטרנט להפעלת רדיו.",
+  "songRadioTitle": "רדיו של {title}",
+  "@songRadioTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "goToAlbum": "מעבר לאלבום",
   "albumUnavailable": "אין אלבום זמין לשיר הזה",
   "about": "אודות האפליקציה",
