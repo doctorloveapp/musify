@@ -108,7 +108,7 @@ void main() {
   );
 
   testWidgets(
-    'ready plays; pause/buffering/loading/completed stop actual ticker',
+    'ready plays; pause/buffering/loading/completed settle and stop ticker',
     (tester) async {
       await tester.pumpWidget(app(wave()));
       await tester.pump(const Duration(milliseconds: 80));
@@ -119,6 +119,7 @@ void main() {
       for (final state in [
         ready(playing: false),
         ...[
+          AudioProcessingState.idle,
           AudioProcessingState.buffering,
           AudioProcessingState.loading,
           AudioProcessingState.completed,
@@ -129,6 +130,7 @@ void main() {
       ]) {
         playback.add(state);
         await tester.pump();
+        await tester.pump(const Duration(milliseconds: 700));
         expect(controller.isAnimating, isFalse);
         final frozen = controller.value;
         await tester.pump(const Duration(seconds: 1));
@@ -137,6 +139,78 @@ void main() {
       playback.add(ready());
       await tester.pump();
       expect(controller.isAnimating, isTrue);
+    },
+  );
+
+  testWidgets(
+    'pause settles smoothly, stays idle, then gently rises on resume',
+    (tester) async {
+      await tester.pumpWidget(app(wave()));
+      await tester.pump(const Duration(seconds: 1));
+      PlayerWavePainter painter() => tester
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((paint) => paint.painter)
+          .whereType<PlayerWavePainter>()
+          .single;
+      final activity = painter().activity as AnimationController;
+      final controller = phase(tester);
+      expect(activity.value, 1);
+      playback.add(ready(playing: false));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(activity.value, inExclusiveRange(0, 1));
+      expect(controller.isAnimating, isTrue);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(activity.value, 0);
+      expect(activity.isAnimating, isFalse);
+      expect(controller.isAnimating, isFalse);
+      final frozen = controller.value;
+      await tester.pump(const Duration(seconds: 2));
+      expect(controller.value, frozen);
+      playback.add(ready());
+      await tester.pump();
+      // Immediate play -> pause, before the first rising frame, stays at rest.
+      playback.add(ready(playing: false));
+      await tester.pump();
+      expect(activity.value, 0);
+      expect(activity.isAnimating, isFalse);
+      expect(controller.isAnimating, isFalse);
+      playback.add(ready());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(activity.value, inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(activity.value, 1);
+      expect(activity.isAnimating, isFalse);
+      expect(controller.isAnimating, isTrue);
+    },
+  );
+
+  test(
+    'resting lanes remain distinct centrally with shared fixed endpoints',
+    () {
+      const size = Size(340, 66);
+      PlayerWavePainter painter(double phase) => PlayerWavePainter(
+        phase: AlwaysStoppedAnimation(phase),
+        activity: const AlwaysStoppedAnimation(0),
+        color: Colors.purple,
+      );
+      final resting = painter(0);
+      final middle = [
+        for (var layer = 0; layer < 3; layer++)
+          resting.samplePoint(size, layer, 0.5).dy,
+      ];
+      expect(middle[1] - middle[0], greaterThanOrEqualTo(2.5));
+      expect(middle[2] - middle[1], greaterThanOrEqualTo(2.5));
+      expect(middle.last - middle.first, lessThanOrEqualTo(8));
+      for (var layer = 0; layer < 3; layer++) {
+        expect(resting.samplePoint(size, layer, 0), const Offset(0, 33));
+        expect(resting.samplePoint(size, layer, 1), const Offset(340, 33));
+        expect(
+          resting.samplePoint(size, layer, 0.5),
+          painter(0.7).samplePoint(size, layer, 0.5),
+        );
+      }
     },
   );
 

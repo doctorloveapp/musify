@@ -56,11 +56,16 @@ class DecorativePlayerWave extends StatefulWidget {
 }
 
 class _DecorativePlayerWaveState extends State<DecorativePlayerWave>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _phase = AnimationController(
     vsync: this,
     duration: const Duration(seconds: 9),
   );
+  late final AnimationController _activity = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+    reverseDuration: const Duration(milliseconds: 650),
+  )..addStatusListener(_onActivityStatus);
   bool _foreground = true;
 
   @override
@@ -92,23 +97,48 @@ class _DecorativePlayerWaveState extends State<DecorativePlayerWave>
 
   void _syncAnimation() {
     final visible = ModalRoute.isCurrentOf(context) ?? true;
-    final animate =
-        widget.moving &&
+    final canAnimate =
         _foreground &&
         visible &&
         TickerMode.valuesOf(context).enabled &&
         !MediaQuery.disableAnimationsOf(context);
-    if (animate && !_phase.isAnimating) {
-      _phase.repeat();
-    } else if (!animate && _phase.isAnimating) {
+    if (!canAnimate) {
+      // Hidden/reduced-motion surfaces must stop immediately, including an
+      // unfinished settling transition. Resume from the quiet resting shape.
       _phase.stop();
+      _activity
+        ..stop()
+        ..value = 0;
+      return;
     }
+    if (widget.moving) {
+      if (!_phase.isAnimating) _phase.repeat();
+      if (_activity.value < 1 &&
+          (!_activity.isAnimating ||
+              _activity.status != AnimationStatus.forward)) {
+        _activity.forward();
+      }
+    } else if (_activity.value > 0) {
+      // Keep the original phase flowing while amplitude gently settles.
+      if (!_activity.isAnimating ||
+          _activity.status != AnimationStatus.reverse) {
+        _activity.reverse();
+      }
+    } else {
+      _phase.stop();
+      _activity.stop();
+    }
+  }
+
+  void _onActivityStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _phase.stop();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _phase.dispose();
+    _activity.dispose();
     super.dispose();
   }
 
@@ -119,6 +149,7 @@ class _DecorativePlayerWaveState extends State<DecorativePlayerWave>
         child: CustomPaint(
           painter: PlayerWavePainter(
             phase: _phase,
+            activity: _activity,
             color: playerWaveColor(Theme.of(context).colorScheme),
           ),
           child: const SizedBox.expand(),
@@ -151,10 +182,14 @@ Color playerWaveColor(ColorScheme scheme) {
 }
 
 class PlayerWavePainter extends CustomPainter {
-  PlayerWavePainter({required this.phase, required this.color})
-    : super(repaint: phase);
+  PlayerWavePainter({
+    required this.phase,
+    required this.activity,
+    required this.color,
+  }) : super(repaint: Listenable.merge([phase, activity]));
 
   final Animation<double> phase;
+  final Animation<double> activity;
   final Color color;
   Size? _shaderSize;
   final _core = Paint()
@@ -163,6 +198,31 @@ class PlayerWavePainter extends CustomPainter {
   final _halo = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round;
+
+  /// At rest, three subtle lanes spread only in the middle and share exact
+  /// endpoints. At full activity the original, approved waveform is unchanged.
+  Offset samplePoint(Size size, int layer, double x) => Offset(
+    x * size.width,
+    _sampleY(
+      size,
+      layer,
+      x,
+      phase.value * math.pi * 2,
+      Curves.easeInOutCubic.transform(activity.value),
+    ),
+  );
+
+  double _sampleY(Size size, int layer, double x, double time, double amount) {
+    final taper = x <= 0 || x >= 1
+        ? 0.0
+        : math.pow(math.sin(x * math.pi), 1.4).toDouble();
+    final wave =
+        math.sin(x * math.pi * 3.2 - time + layer * 1.15) * 0.70 +
+        math.sin(x * math.pi * 5 + time + layer * 0.8) * 0.30;
+    final active = size.height * wave * taper * (0.30 - layer * 0.045);
+    final resting = (layer - 1) * math.min(3.5, size.height * 0.08) * taper;
+    return size.height * 0.50 + resting + (active - resting) * amount;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -189,15 +249,12 @@ class PlayerWavePainter extends CustomPainter {
       ).createShader(rect);
     }
     final time = phase.value * math.pi * 2;
+    final amount = Curves.easeInOutCubic.transform(activity.value);
     for (var layer = 0; layer < 3; layer++) {
       final path = Path();
       for (var point = 0; point <= 96; point++) {
         final x = point / 96;
-        final taper = math.pow(math.sin(x * math.pi), 1.4);
-        final wave =
-            math.sin(x * math.pi * 3.2 - time + layer * 1.15) * 0.70 +
-            math.sin(x * math.pi * 5 + time + layer * 0.8) * 0.30;
-        final y = size.height * (0.50 + wave * taper * (0.30 - layer * 0.045));
+        final y = _sampleY(size, layer, x, time, amount);
         if (point == 0) {
           path.moveTo(0, y);
         } else {
@@ -215,5 +272,7 @@ class PlayerWavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PlayerWavePainter oldDelegate) =>
-      color != oldDelegate.color || phase != oldDelegate.phase;
+      color != oldDelegate.color ||
+      phase != oldDelegate.phase ||
+      activity != oldDelegate.activity;
 }
