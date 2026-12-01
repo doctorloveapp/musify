@@ -106,6 +106,8 @@ Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album e
 
 ## Radio dal brano — 11.7.3
 
+**Release stabile e funzionante: collaudo sul dispositivo confermato dall'utente il 1 dicembre 2026.** La conferma della 11.7.3+2018 si aggiunge alle verifiche automatiche riportate sotto.
+
 La **11.7.3+2018** rafforza la pertinenza musicale: i suggerimenti vengono ora dal catalogo YouTube Music con tipo musicale e collegamento all'artista espliciti. Podcast, video generici, pubblicità e righe senza evidenza musicale vengono esclusi prima di entrare nella lista o diventare seed di espansione. Le registrazioni live finite restano ammesse. Se il catalogo non risponde, la Radio non ripiega sui video correlati generici di YouTube: usa i risultati musicali disponibili oppure comunica l'indisponibilità. Non applica blacklist di parole che penalizzerebbero titoli musicali legittimi.
 
 Rimangono invariati il limite di 50, la deadline di 12 secondi, l'espansione L2 adattiva, la regola discografica, la continuità audio e il mosaico validato introdotti nella 11.7.2. L'accuratezza dipende comunque dai metadati del catalogo; nessun controllo di questo tipo può garantire una classificazione perfetta dei contenuti pubblicati.
@@ -429,6 +431,7 @@ Verifiche locali della 11.7.3:
 - `fvm flutter analyze`: nessun problema;
 - **18 test Python** della sentinella superati, senza modificarne la configurazione;
 - **453 hash SHA-256** dei sorgenti protetti invariati, incluso l'intero handler e il browser Android Auto;
+- collaudo reale della **11.7.3+2018 confermato dall'utente il 1 dicembre 2026**; release classificata stabile;
 - APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
 
 I test Radio usano provider e trasporto simulati, senza dipendere dalla rete. Una verifica separata della risposta reale per «Nel Cosi' Blu (Live 2008)» di Zucchero ha validato 50 righe musicali: è una prova puntuale del formato, non la ricostruzione della lista anomala ricevuta sul telefono né una certificazione dell'intero catalogo. Il collaudo hardware della nuova 11.7.3 resta distinto dalle verifiche locali.
@@ -440,7 +443,7 @@ artifacts/Musify-11.7.3-build2018-samsung-s26-arm64-obfuscated.apk
 SHA-256: 806FAF9B9DE548581D6DE813299CDF5C8CF5A022EA45C91E8D50E064F895C8C8
 ```
 
-Package `com.danilo.musify`, `versionName 11.7.3`, `versionCode 2018`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. La base 11.7.2 è stata collaudata dall'utente, con l'anomalia musicale qui corretta; **il collaudo hardware della nuova 11.7.3 resta da confermare**, soprattutto ripetendo la Radio dal live di Zucchero. Le verifiche locali non vengono presentate come prove effettuate sul telefono o in auto.
+Package `com.danilo.musify`, `versionName 11.7.3`, `versionCode 2018`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. **La release 11.7.3 è stabile e funzionante secondo il collaudo reale confermato dall'utente il 1 dicembre 2026.** I test automatici e la conferma sul dispositivo restano evidenze distinte; non si attribuiscono ulteriori scenari di prova non descritti dall'utente.
 
 ## Architettura della musica locale
 
