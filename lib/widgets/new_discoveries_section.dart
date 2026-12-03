@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
+import 'package:musify/main.dart' show audioHandler;
 import 'package:musify/services/new_discoveries_library.dart';
 import 'package:musify/services/new_discoveries_service.dart';
 import 'package:musify/utilities/app_utils.dart';
@@ -48,6 +50,28 @@ class _NewDiscoveriesSectionState extends State<NewDiscoveriesSection> {
         SectionHeader(
           title: context.l10n!.newDiscoveries,
           icon: Icons.new_releases_outlined,
+          actionButton: _controller.items.isEmpty
+              ? null
+              : IconButton(
+                  key: const ValueKey('new_discoveries_play'),
+                  tooltip: context.l10n!.play,
+                  onPressed: () async {
+                    final songs = List<Map>.of(_controller.items);
+                    if (songs.isEmpty) return;
+                    await audioHandler.playPlaylistSong(
+                      playlist: {
+                        'title': context.l10n!.newDiscoveries,
+                        'list': songs,
+                      },
+                      songIndex: 0,
+                    );
+                  },
+                  icon: Icon(
+                    FluentIcons.play_circle_24_filled,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 30,
+                  ),
+                ),
         ),
         if (_controller.items.isEmpty)
           Padding(

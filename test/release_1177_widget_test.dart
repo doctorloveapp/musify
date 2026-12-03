@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -26,11 +27,27 @@ import 'helpers/radio_player.dart';
 import 'new_discoveries_test.dart'
     show FakeDiscoveriesCatalog, freshSong, discoveryNow;
 
+class _DiscoveriesTestHandler extends RadioTestHandler {
+  _DiscoveriesTestHandler(super.player);
+  Future<void> lastPlay = Future<void>.value();
+  Map? playedPlaylist;
+  int? playedIndex;
+  @override
+  Future<void> playPlaylistSong({Map? playlist, required int songIndex}) {
+    playedPlaylist = playlist;
+    playedIndex = songIndex;
+    return lastPlay = super.playPlaylistSong(
+      playlist: playlist,
+      songIndex: songIndex,
+    );
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory root;
   late RadioTestPlayer player;
-  late RadioTestHandler handler;
+  late _DiscoveriesTestHandler handler;
   final song = {
     'ytid': 'abcdefghijk',
     'title': 'Example',
@@ -56,7 +73,7 @@ void main() {
         );
     await initializeLocalAudioService();
     player = RadioTestPlayer();
-    handler = RadioTestHandler(player);
+    handler = _DiscoveriesTestHandler(player);
     app.audioHandler = handler;
   });
   setUp(() {
@@ -349,6 +366,7 @@ void main() {
       await tester.pump();
       expect(find.text('Musify'), findsOneWidget);
       expect(find.text('Novità'), findsOneWidget);
+      expect(find.byKey(const ValueKey('new_discoveries_play')), findsNothing);
       final homeColumn = find
           .ancestor(
             of: find.byKey(const ValueKey('home_time_machine')),
@@ -406,6 +424,64 @@ void main() {
       offline.dispose();
       owned.dispose();
       await tester.pump(const Duration(seconds: 1));
+    },
+  );
+  testWidgets(
+    'Novità Play uses the displayed order, starts first, queues through last',
+    (tester) async {
+      final offline = ValueNotifier(false), owned = ValueNotifier<List>([]);
+      final controller = NewDiscoveriesController(
+        offline: offline,
+        changes: [owned],
+        knownLibrary: () => DiscoveryLibrary(owned.value),
+        resolveLibrary: (_) async => DiscoveryLibrary(owned.value),
+        taste: () => [freshSong(99)],
+        now: () => discoveryNow,
+        catalog: FakeDiscoveriesCatalog((_) async => []),
+        readCache: () async => {
+          'at': discoveryNow.toIso8601String(),
+          'songs': [freshSong(1), freshSong(2), freshSong(3)],
+        },
+      );
+      await controller.refresh();
+      final expected = controller.items.map((song) => song['ytid']).toList();
+      final lastPlaylist = lastPlayedCustomPlaylistId.value;
+      await tester.pumpWidget(
+        shell(Scaffold(body: NewDiscoveriesSection(controller: controller))),
+      );
+      final play = find.byKey(const ValueKey('new_discoveries_play'));
+      final button = tester.widget<IconButton>(play);
+      expect(button.tooltip, 'Riproduci');
+      expect((button.icon as Icon).icon, FluentIcons.play_circle_24_filled);
+      expect((button.icon as Icon).size, 30);
+      await tester.runAsync(() async {
+        await tester.tap(play);
+        await handler.lastPlay;
+      });
+      expect(handler.playedIndex, 0);
+      expect(handler.playedPlaylist!['title'], 'Novità');
+      expect(
+        (handler.playedPlaylist!['list'] as List).map((song) => song['ytid']),
+        expected,
+      );
+      expect(handler.currentSong!['ytid'], expected.first);
+      expect(handler.queue.value.map((item) => item.extras?['ytid']), expected);
+      for (final id in expected.skip(1)) {
+        await tester.runAsync(() => handler.skipToNext());
+        expect(handler.currentSong!['ytid'], id);
+      }
+      expect(lastPlayedCustomPlaylistId.value, lastPlaylist);
+      // Filtering the panel after playback begins must not change its queue.
+      owned.value = [freshSong(1)];
+      await tester.pump();
+      expect(handler.queue.value.map((item) => item.extras?['ytid']), expected);
+      await tester.pumpWidget(const SizedBox());
+      controller.dispose();
+      offline.dispose();
+      owned.dispose();
+      await tester.runAsync(() => handler.stop());
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.takeException(), isNull);
     },
   );
 }
