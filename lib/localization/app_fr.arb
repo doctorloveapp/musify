@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 min",
   "newDiscoveries": "Nouveautés",
   "newDiscoveriesHint": "Sorties récentes selon tes goûts musicaux, dès qu’elles sont disponibles.",
-  "newDiscoveriesOffline": "Connecte-toi pour découvrir les nouvelles sorties."
+  "newDiscoveriesOffline": "Connecte-toi pour découvrir les nouvelles sorties.",
+  "startupFailed": "Musify n’a pas pu démarrer. Les données enregistrées ont été conservées. Réessayez.",
+  "startupRetry": "Réessayer",
+  "partialPlaylistImport": "{resolved} titres trouvés sur {total}. Importer les titres disponibles ?"
 }

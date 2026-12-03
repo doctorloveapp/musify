@@ -19,12 +19,18 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
+import 'dart:collection';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 
 class Logger {
-  String _logs = '';
+  static const maxEntries = 300;
+  static const maxCharacters = 128 * 1024;
+  final _entries = Queue<String>();
+  int _characters = 0;
+  String get logs => _entries.join();
   int _logCount = 0;
 
   void log(String errorLocation, {Object? error, StackTrace? stackTrace}) {
@@ -39,15 +45,22 @@ class Logger {
     final logMessage =
         '[$timestamp] $errorLocation:$errorMessage\n$stackTraceMessage';
 
-    debugPrint(logMessage);
-    _logs += '$logMessage\n';
+    final bounded = logMessage.length >= maxCharacters
+        ? '${logMessage.substring(0, maxCharacters - 2)}\n'
+        : '$logMessage\n';
+    debugPrint(bounded);
+    _entries.addLast(bounded);
+    _characters += bounded.length;
+    while (_entries.length > maxEntries || _characters > maxCharacters) {
+      _characters -= _entries.removeFirst().length;
+    }
     _logCount++;
   }
 
   Future<String> copyLogs(BuildContext context) async {
     try {
-      if (_logs != '') {
-        await Clipboard.setData(ClipboardData(text: _logs));
+      if (_entries.isNotEmpty) {
+        await Clipboard.setData(ClipboardData(text: logs));
         return '${context.l10n!.copyLogsSuccess}.';
       } else {
         return '${context.l10n!.copyLogsNoLogs}.';

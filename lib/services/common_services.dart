@@ -27,6 +27,7 @@ import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/download_task.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -534,10 +535,11 @@ bool isSongAlreadyOffline(songIdToCheck) {
 
 bool isPlaylistFullyOffline(List songs) {
   if (songs.isEmpty) return false;
-  return songs.whereType<Map>().every(
+  return songs.every(
     (song) =>
-        (isDeviceLocalSong(song) && isLocallyPlayableSong(song)) ||
-        _cachedOfflineSongIds.contains(songIdentity(song)),
+        song is Map &&
+        ((isDeviceLocalSong(song) && isLocallyPlayableSong(song)) ||
+            _cachedOfflineSongIds.contains(songIdentity(song))),
   );
 }
 
@@ -897,129 +899,133 @@ Future<String?> getSongLyrics(
   return text;
 }
 
-Future<bool> makeSongOffline(dynamic song) async {
+Future<bool> makeSongOffline(
+  dynamic song, {
+  DownloadToken? cancellation,
+}) async {
+  if (song is! Map || isDeviceLocalSong(song)) return false;
+  final id = song['ytid']?.toString() ?? '';
+  if (!RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id)) return false;
   try {
-    final String? ytid = song['ytid'];
+    return await songDownloadTasks.run(
+      id,
+      (token) => _downloadSong(song, token),
+      parent: cancellation,
+    );
+  } catch (error, stackTrace) {
+    logger.log(
+      'Download could not start',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return false;
+  }
+}
 
-    if (ytid == null || ytid.isEmpty) {
-      logger.log('makeSongOffline: song["ytid"] is null or empty');
-      return false;
+Future<bool> _downloadSong(Map song, DownloadToken token) async {
+  final id = song['ytid'].toString();
+  final stagingDirectory = await Directory(
+    '$applicationDirPath/download_staging',
+  ).create(recursive: true);
+  final staging = await stagingDirectory.createTemp('song_');
+  final audio = File('${staging.path}/audio.m4a');
+  final artwork = '${staging.path}/artwork.jpg';
+  var installed = false, registered = false;
+  try {
+    token.check();
+    if (isSongAlreadyOffline(id) &&
+        await File(FilePaths.getAudioPath(id)).exists()) {
+      return true;
     }
-
-    if (isSongAlreadyOffline(ytid)) {
-      final existingPath = FilePaths.getAudioPath(ytid);
-      if (await File(existingPath).exists()) {
-        unawaited(cacheSponsorBlockSegments(ytid));
-        return true;
-      }
-    }
-
-    final offlineSong = Map<String, dynamic>.from(song as Map);
-
-    final audioPath = FilePaths.getAudioPath(ytid);
-    final audioFile = File(audioPath);
-    final artworkPath = FilePaths.getArtworkPath(ytid);
-
-    await audioFile.parent.create(recursive: true);
-
-    int? audioBitrateKbps;
-    String? audioCodec;
-    IOSink? fileStream;
-    try {
-      final audioManifest = await fetchBestAudioStream(ytid);
-      if (audioManifest == null) {
-        logger.log('makeSongOffline: audioManifest is null for $ytid');
-        return false;
-      }
-      audioBitrateKbps = audioManifest.bitrate.kiloBitsPerSecond.round();
-      audioCodec = audioManifest.audioCodec;
-
-      final requestHeaders = youtubeStreamPolicy.headersFor(audioManifest.url);
-      final stream = ytClient.videos.streamsClient.get(
-        audioManifest,
-        headers: requestHeaders.isEmpty ? null : requestHeaders,
-      );
-      fileStream = audioFile.openWrite();
-      await stream.pipe(fileStream);
-      await fileStream.flush();
-      await fileStream.close();
-      fileStream = null;
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error downloading audio file',
-        error: e,
-        stackTrace: stackTrace,
-      );
+    final manifest = await token.wait(fetchBestAudioStream(id));
+    if (manifest == null) return false;
+    final headers = youtubeStreamPolicy.headersFor(manifest.url);
+    await token.write(
+      ytClient.videos.streamsClient.get(
+        manifest,
+        headers: headers.isEmpty ? null : headers,
+      ),
+      audio,
+    );
+    token.check();
+    String? savedArtwork;
+    final image = song['highResImage']?.toString();
+    if (image != null && image.isNotEmpty) {
+      // Keep late artwork writes in this operation's staging directory too.
       try {
-        await fileStream?.close();
-      } catch (_) {}
-      if (await audioFile.exists()) {
-        await audioFile.delete();
-      }
-      return false;
-    }
-
-    try {
-      if (offlineSong['highResImage'] != null &&
-          offlineSong['highResImage'].toString().isNotEmpty) {
-        final _artworkFile = await _downloadAndSaveArtworkFile(
-          offlineSong['highResImage'],
-          artworkPath,
+        final response = await token.wait(
+          ProxyManager()
+              .getProxiedResponse(Uri.parse(image))
+              .timeout(const Duration(seconds: 12)),
         );
-
-        if (_artworkFile != null && await _artworkFile.exists()) {
-          offlineSong['artworkPath'] = artworkPath;
-        } else {
-          logger.log(
-            'Artwork download failed or file does not exist for $ytid',
-          );
-          offlineSong['artworkPath'] = null;
+        token.check();
+        if (response.statusCode == 200 && response.bodyBytes.isNotEmpty) {
+          await File(artwork).writeAsBytes(response.bodyBytes, flush: true);
+          savedArtwork = artwork;
+        }
+      } on DownloadCancelled {
+        rethrow;
+      } catch (_) {
+        // Audio remains usable without optional artwork.
+      }
+    }
+    token.check();
+    await songDownloadTasks.publish(token, () async {
+      await FilePaths.ensureDirectoriesExist();
+      token.check();
+      await audio.rename(FilePaths.getAudioPath(id));
+      installed = true;
+      String? artworkPath;
+      if (savedArtwork != null) {
+        try {
+          await File(savedArtwork).rename(FilePaths.getArtworkPath(id));
+          artworkPath = FilePaths.getArtworkPath(id);
+        } catch (_) {}
+      }
+      final entry = <String, dynamic>{
+        ...Map<String, dynamic>.from(song),
+        'audioPath': FilePaths.getAudioPath(id),
+        'artworkPath': artworkPath,
+        'audioBitrateKbps': manifest.bitrate.kiloBitsPerSecond.round(),
+        'audioCodec': manifest.audioCodec,
+        'dateAdded': DateTime.now().millisecondsSinceEpoch,
+      };
+      final updated = List.from(userOfflineSongs.value);
+      final index = updated.indexWhere((s) => s['ytid'] == id);
+      if (index < 0) {
+        updated.add(entry);
+      } else {
+        updated[index] = entry;
+      }
+      token.check();
+      await addOrUpdateData<List>('userNoBackup', 'offlineSongs', updated);
+      registered = true;
+      userOfflineSongs.value = updated;
+    });
+    unawaited(cacheSponsorBlockSegments(id));
+    return true;
+  } on DownloadCancelled {
+    return false;
+  } catch (error, stackTrace) {
+    logger.log(
+      'Error making song offline',
+      error: error,
+      stackTrace: stackTrace,
+    );
+    return false;
+  } finally {
+    try {
+      if (installed && !registered) {
+        for (final path in [
+          FilePaths.getAudioPath(id),
+          FilePaths.getArtworkPath(id),
+        ]) {
+          final file = File(path);
+          if (await file.exists()) await file.delete();
         }
       }
-    } catch (e, stackTrace) {
-      logger.log('Error downloading artwork', error: e, stackTrace: stackTrace);
-      offlineSong['artworkPath'] = null;
-    }
-
-    offlineSong['audioPath'] = audioFile.path;
-    offlineSong['audioBitrateKbps'] = audioBitrateKbps;
-    offlineSong['audioCodec'] = audioCodec;
-    offlineSong['dateAdded'] = DateTime.now().millisecondsSinceEpoch;
-
-    try {
-      final existingIndex = userOfflineSongs.value.indexWhere(
-        (s) => s['ytid'] == ytid,
-      );
-
-      final updatedOfflineSongs = List.from(userOfflineSongs.value);
-      if (existingIndex != -1) {
-        updatedOfflineSongs[existingIndex] = offlineSong;
-      } else {
-        updatedOfflineSongs.add(offlineSong);
-      }
-      userOfflineSongs.value = updatedOfflineSongs;
-
-      unawaited(
-        addOrUpdateData<List>(
-          'userNoBackup',
-          'offlineSongs',
-          userOfflineSongs.value,
-        ),
-      );
-
-      unawaited(cacheSponsorBlockSegments(ytid));
-    } catch (e, st) {
-      logger.log(
-        'Error updating global offline songs list',
-        error: e,
-        stackTrace: st,
-      );
-    }
-
-    return true;
-  } catch (e, stackTrace) {
-    logger.log('Error making song offline', error: e, stackTrace: stackTrace);
-    return false;
+      if (await staging.exists()) await staging.delete(recursive: true);
+    } catch (_) {}
   }
 }
 
@@ -1148,38 +1154,6 @@ List<Map<String, int>>? getCachedSponsorBlockSegments(String ytid) {
   final stored = getOfflineSongByYtid(ytid)['sponsorSegments'];
   if (stored is! List) return null;
   return [for (final segment in stored) Map<String, int>.from(segment as Map)];
-}
-
-Future<File?> _downloadAndSaveArtworkFile(String url, String filePath) async {
-  try {
-    final response = await ProxyManager().getProxiedResponse(Uri.parse(url));
-
-    if (response.statusCode == 200) {
-      final file = File(filePath);
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(response.bodyBytes);
-
-      // Validate that the file was actually written
-      if (await file.exists() && await file.length() > 0) {
-        return file;
-      } else {
-        logger.log('Artwork file was not written properly: $filePath');
-        return null;
-      }
-    } else {
-      logger.log(
-        'Failed to download file. Status code: ${response.statusCode}',
-      );
-    }
-  } catch (e, stackTrace) {
-    logger.log(
-      'Error downloading and saving file',
-      error: e,
-      stackTrace: stackTrace,
-    );
-  }
-
-  return null;
 }
 
 const recentlyPlayedSongsLimit = 100;

@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 мин",
   "newDiscoveries": "Новые открытия",
   "newDiscoveriesHint": "Свежие релизы по вашему вкусу, когда доступны.",
-  "newDiscoveriesOffline": "Подключитесь к сети, чтобы найти новые релизы."
+  "newDiscoveriesOffline": "Подключитесь к сети, чтобы найти новые релизы.",
+  "startupFailed": "Не удалось запустить Musify. Сохранённые данные не потеряны. Повторите попытку.",
+  "startupRetry": "Повторить",
+  "partialPlaylistImport": "Найдено {resolved} из {total} треков. Импортировать доступные треки?"
 }

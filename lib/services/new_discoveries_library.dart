@@ -97,7 +97,6 @@ NewDiscoveriesController createNewDiscoveriesController() {
     offline: offlineMode,
     changes: [
       userLikedSongsList,
-      userRecentlyPlayed,
       userCustomPlaylists,
       userPlaylistFolders,
       userLikedPlaylists,
@@ -105,6 +104,7 @@ NewDiscoveriesController createNewDiscoveriesController() {
       onlinePlaylists,
       offlinePlaylistService.offlinePlaylists,
     ],
+    tasteChanges: [userRecentlyPlayed],
     knownLibrary: library.known,
     resolveLibrary: library.resolve,
     taste: () =>

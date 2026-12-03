@@ -393,5 +393,18 @@
         "type": "int"
       }
     }
+  },
+  "startupFailed": "Musify could not start. Your saved data has been preserved. Try again.",
+  "startupRetry": "Try again",
+  "partialPlaylistImport": "Found {resolved} of {total} tracks. Import the available tracks?",
+  "@partialPlaylistImport": {
+    "placeholders": {
+      "resolved": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   }
 }

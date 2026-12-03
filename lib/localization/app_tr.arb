@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 dk",
   "newDiscoveries": "Yeni keşifler",
   "newDiscoveriesHint": "Müzik zevkine uygun yeni çıkanlar, bulunduğunda burada gösterilir.",
-  "newDiscoveriesOffline": "Yeni çıkanları keşfetmek için internete bağlan."
+  "newDiscoveriesOffline": "Yeni çıkanları keşfetmek için internete bağlan.",
+  "startupFailed": "Musify başlatılamadı. Kayıtlı veriler korundu. Tekrar deneyin.",
+  "startupRetry": "Tekrar dene",
+  "partialPlaylistImport": "{total} parçadan {resolved} bulundu. Kullanılabilir parçalar içe aktarılsın mı?"
 }

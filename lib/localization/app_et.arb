@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 min",
   "newDiscoveries": "Uued avastused",
   "newDiscoveriesHint": "Värsked väljaanded sinu muusikamaitse järgi, kui saadaval.",
-  "newDiscoveriesOffline": "Uute väljaannete avastamiseks mine võrku."
+  "newDiscoveriesOffline": "Uute väljaannete avastamiseks mine võrku.",
+  "startupFailed": "Musify käivitamine ebaõnnestus. Salvestatud andmed on alles. Proovi uuesti.",
+  "startupRetry": "Proovi uuesti",
+  "partialPlaylistImport": "Leiti {resolved} lugu {total}-st. Kas importida saadaolevad lood?"
 }

@@ -308,5 +308,8 @@
   "collectionUnderMinute": "פחות מדקה",
   "newDiscoveries": "תגליות חדשות",
   "newDiscoveriesHint": "מהדורות חדשות לפי הטעם המוזיקלי שלך, כשיהיו זמינות.",
-  "newDiscoveriesOffline": "יש להתחבר לרשת כדי לגלות מהדורות חדשות."
+  "newDiscoveriesOffline": "יש להתחבר לרשת כדי לגלות מהדורות חדשות.",
+  "startupFailed": "לא ניתן להפעיל את Musify. הנתונים השמורים נשמרו. יש לנסות שוב.",
+  "startupRetry": "ניסיון נוסף",
+  "partialPlaylistImport": "נמצאו {resolved} מתוך {total} שירים. לייבא את השירים הזמינים?"
 }

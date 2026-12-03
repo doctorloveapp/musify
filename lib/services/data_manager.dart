@@ -28,6 +28,7 @@ import 'package:hive/hive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
+import 'package:musify/services/hive_restore.dart';
 
 // Cache durations for different types of data
 const Duration songCacheDuration = Duration(hours: 1, minutes: 30);
@@ -250,6 +251,7 @@ Duration _getCacheDurationForKey(String key) {
 }
 
 Future<Box> _openBox(String category) async {
+  await waitForHiveRestore(category);
   if (Hive.isBoxOpen(category)) {
     return Hive.box(category);
   } else {
@@ -337,111 +339,15 @@ Future<({String message, bool success})> restoreData(
     selectedFiles[boxName] = backupFile;
   }
 
-  final boxPaths = <String, String>{};
-  for (final boxName in boxNames) {
-    final box = Hive.isBoxOpen(boxName)
-        ? Hive.box(boxName)
-        : await _openBox(boxName);
-    final path = box.path;
-    if (path == null) {
-      return (message: context.l10n!.restoreError, success: false);
-    }
-    boxPaths[boxName] = path;
-  }
-
-  final backupBytes = <String, Uint8List>{};
-  final originalBytes = <String, Uint8List>{};
-  for (final boxName in boxNames) {
-    final bytes = await _readPickedFile(selectedFiles[boxName]!);
-    backupBytes[boxName] = bytes;
-    originalBytes[boxName] = Uint8List.fromList(
-      await File(boxPaths[boxName]!).readAsBytes(),
-    );
-  }
-
-  final restoredBoxes = <String>[];
   try {
-    for (final boxName in boxNames) {
-      if (Hive.isBoxOpen(boxName)) {
-        await Hive.box(boxName).close();
-      }
+    final backups = <String, Uint8List>{};
+    for (final name in boxNames) {
+      backups[name] = await selectedFiles[name]!.readAsBytes();
     }
-
-    for (final boxName in boxNames) {
-      await _validateHiveBytes(boxName, backupBytes[boxName]!);
-    }
-
-    for (final boxName in boxNames) {
-      await _replaceHiveFile(boxPaths[boxName]!, backupBytes[boxName]!);
-      restoredBoxes.add(boxName);
-      logger.log('Restored $boxName');
-    }
-
+    await restoreHiveBackups(backups);
     return (message: '${context.l10n!.restoredSuccess}!', success: true);
-  } catch (e, stackTrace) {
-    logger.log('Restore error', error: e, stackTrace: stackTrace);
-    for (final boxName in restoredBoxes.reversed) {
-      try {
-        await _replaceHiveFile(boxPaths[boxName]!, originalBytes[boxName]!);
-      } catch (rollbackError, rollbackStackTrace) {
-        logger.log(
-          'Failed to roll back $boxName after restore error',
-          error: rollbackError,
-          stackTrace: rollbackStackTrace,
-        );
-      }
-    }
-    return (message: '${context.l10n!.restoreError}: $e', success: false);
-  } finally {
-    for (final boxName in boxNames) {
-      try {
-        await _openBox(boxName);
-      } catch (e, stackTrace) {
-        logger.log(
-          'Failed to reopen box $boxName',
-          error: e,
-          stackTrace: stackTrace,
-        );
-      }
-    }
-  }
-}
-
-Future<Uint8List> _readPickedFile(PlatformFile file) async {
-  return file.readAsBytes();
-}
-
-Future<void> _validateHiveBytes(String boxName, Uint8List bytes) async {
-  final validationDirectory = await Directory.systemTemp.createTemp(
-    'musify_restore_',
-  );
-  try {
-    final validationFile = File('${validationDirectory.path}/$boxName.hive');
-    await validationFile.writeAsBytes(bytes, flush: true);
-    final box = await Hive.openBox(boxName, path: validationDirectory.path);
-    await box.close();
-  } finally {
-    await validationDirectory.delete(recursive: true);
-  }
-}
-
-Future<void> _replaceHiveFile(String targetPath, Uint8List bytes) async {
-  final targetFile = File(targetPath);
-  final temporaryFile = File('$targetPath.restore.tmp');
-  final backupFile = File('$targetPath.restore.bak');
-
-  await temporaryFile.writeAsBytes(bytes, flush: true);
-  if (await backupFile.exists()) await backupFile.delete();
-
-  try {
-    if (await targetFile.exists()) await targetFile.rename(backupFile.path);
-    await temporaryFile.rename(targetPath);
-    if (await backupFile.exists()) await backupFile.delete();
-  } catch (_) {
-    if (await temporaryFile.exists()) await temporaryFile.delete();
-    if (!await targetFile.exists() && await backupFile.exists()) {
-      await backupFile.rename(targetPath);
-    }
-    rethrow;
+  } catch (error, stackTrace) {
+    logger.log('Restore error', error: error, stackTrace: stackTrace);
+    return (message: context.l10n!.restoreError, success: false);
   }
 }

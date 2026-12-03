@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 perc",
   "newDiscoveries": "Újdonságok",
   "newDiscoveriesHint": "Friss megjelenések a zenei ízlésed alapján, amikor elérhetők.",
-  "newDiscoveriesOffline": "Csatlakozz az új megjelenések felfedezéséhez."
+  "newDiscoveriesOffline": "Csatlakozz az új megjelenések felfedezéséhez.",
+  "startupFailed": "A Musify nem indult el. A mentett adatok megmaradtak. Próbáld újra.",
+  "startupRetry": "Újrapróbálkozás",
+  "partialPlaylistImport": "{total} számból {resolved} található. Importálod az elérhető számokat?"
 }

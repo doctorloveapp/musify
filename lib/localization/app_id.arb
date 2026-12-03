@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 mnt",
   "newDiscoveries": "Penemuan baru",
   "newDiscoveriesHint": "Rilisan terbaru sesuai selera musikmu, bila tersedia.",
-  "newDiscoveriesOffline": "Hubungkan ke internet untuk menemukan rilisan baru."
+  "newDiscoveriesOffline": "Hubungkan ke internet untuk menemukan rilisan baru.",
+  "startupFailed": "Musify tidak dapat dimulai. Data tersimpan tetap terjaga. Coba lagi.",
+  "startupRetry": "Coba lagi",
+  "partialPlaylistImport": "Ditemukan {resolved} dari {total} lagu. Impor lagu yang tersedia?"
 }

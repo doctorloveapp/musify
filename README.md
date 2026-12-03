@@ -5,7 +5,7 @@
 
   **Streaming, playlist e musica locale in un unico player per Android.**
 
-  [![Versione](https://img.shields.io/badge/versione-11.7.7-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
+  [![Versione](https://img.shields.io/badge/versione-11.7.8-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
   [![Android](https://img.shields.io/badge/Android-7--16-black?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
   [![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
   [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square&color=D4AF37)](LICENSE)
@@ -25,7 +25,7 @@ La release corrente usa il package Android `com.danilo.musify`, supporta Android
   </tr>
   <tr>
     <td align="center"><img src="docs/screenshots/screen_home.jpg" width="320" alt="Schermata Home di Musify con interfaccia Liquid Glass"></td>
-    <td align="center"><img src="docs/screenshots/screen_player.jpg" width="320" alt="Player musicale di Musify con interfaccia Liquid Glass"></td>
+    <td align="center"><img src="docs/screenshots/screen_player.jpg" width="320" alt="Player di Musify 11.7.8 con interfaccia Liquid Glass e onda decorativa"></td>
   </tr>
 </table>
 
@@ -106,6 +106,21 @@ Dalla **11.7.0+2016**, il Player dispone di un pulsante **⋮** in alto a destra
 La prima voce è **Vai all'album**, al posto di **Riproduci successivo**. Se il riferimento album è già nei metadati viene riutilizzato; altrimenti il lookup parte dall'esatto ID del brano, non da una ricerca approssimativa per titolo. Le richieste uguali vengono condivise, le cache RAM sono limitate e un risultato tardivo non apre una pagina dopo il cambio brano o la chiusura del contesto.
 
 Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album esistente. Per contenuti senza un album disponibile compare una SnackBar non bloccante. I file locali non mostrano album, artista o download remoto; nel Player non sono presenti rimozione dalla playlist, rinomina o altre azioni prive di contesto esplicito. La navigazione online non avvia lookup quando è attiva la modalità offline.
+
+## Manutenzione 11.7.8
+
+La 11.7.8+2021 parte dalla 11.7.7 Modificata, collaudata sul Samsung S26. Rafforza il recupero dei dati e le operazioni interrotte.
+
+- Il ripristino verifica strettamente entrambi i backup Hive prima di sostituirli. Un file troncato viene rifiutato, un backup vuoto viene respinto se cancellerebbe dati esistenti e un errore durante installazione o riapertura provoca il ripristino dei due originali.
+- Una playlist risulta disponibile offline soltanto quando ogni brano è disponibile. I download riusciti vengono conservati e il tentativo successivo riprende dai mancanti. L’annullamento appartiene a ogni operazione, con file temporanei separati e pubblicazione coordinata con la cancellazione dei download.
+- L’importazione CSV verifica i metadati dei brani locali anche quando coincide l’ID MediaStore. Se esistono più registrazioni plausibili, il brano resta da risolvere. Un riferimento locale irrisolto rimane nell’elenco dei mancanti.
+- Novità mantiene il caricamento in corso quando cambiano gli ascolti recenti. Una modifica alle raccolte filtra immediatamente le proposte e consente di riprendere una richiesta annullata senza applicare l’attesa prevista per gli errori remoti.
+- In caso di errore nell’avvio dei servizi essenziali, una schermata localizzata permette di riprovare prima di aprire il player.
+- I vecchi link playlist risolvono al massimo tre brani in parallelo e rispettano un budget di tempo. L’utente conferma un risultato parziale prima dell’importazione. Zero risultati validi lascia la Libreria intatta.
+- Il registro diagnostico conserva gli eventi recenti entro 300 voci e 128 Ki caratteri, mantenendo il contatore complessivo.
+- Il Play di Novità avvia tutta la lista visibile dal primo brano, nell’ordine mostrato.
+
+Le nuove indicazioni di recupero sono disponibili nelle 21 lingue supportate. **Il collaudo funzionale della 11.7.8 sul Samsung S26 è stato completato con esito positivo**, confermato dall’utente il 3 dicembre 2026.
 
 ## Novità 11.7.7 — durata delle raccolte e scoperte musicali
 
@@ -404,17 +419,17 @@ Build ARM64 offuscata per Samsung Galaxy S26, mantenendo il `versionCode` dichia
 fvm flutter build apk --release --flavor github `
   --target-platform android-arm64 `
   --obfuscate `
-  --split-debug-info=artifacts/symbols/11.7.7-build2020/android-arm64
+  --split-debug-info=artifacts/symbols/11.7.8-build2021/android-arm64
 ```
 
-L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.7+2020` incrementa il `versionCode` a `2020`, rispetto al `2019` della base 11.7.5 Modificata.
+L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.8+2021` incrementa il `versionCode` a `2021`, rispetto al `2020` della base 11.7.7 Modificata.
 
 La directory indicata con `--split-debug-info` contiene la mappa necessaria a simbolizzare gli stack trace della build offuscata. Deve essere archiviata in modo sicuro insieme alla release e non pubblicata come allegato scaricabile. Esempio:
 
 ```bash
 fvm flutter symbolize \
   -i crash_stacktrace.txt \
-  -d artifacts/symbols/11.7.7-build2020/android-arm64/app.android-arm64.symbols
+  -d artifacts/symbols/11.7.8-build2021/android-arm64/app.android-arm64.symbols
 ```
 
 Build APK F-Droid:
@@ -448,28 +463,25 @@ fvm flutter build apk --release --flavor github
 fvm flutter build apk --release --flavor fdroid
 ```
 
-La release **11.7.7+2020** parte dalla **11.7.5 Modificata**, pienamente collaudata sul Samsung S26 dall'utente. Aggiunge esclusivamente durata delle raccolte e sezione Home Novità. Android Auto, Kotlin, locale, Radio, onda e relativo riposo, aggiornamenti, testi, resilienza, filtri, CSV, riordino, cleanup e sentinella conservano il codice della base verificata.
+La release **11.7.8+2021** parte dalla **11.7.7 Modificata**, collaudata dall’utente sul Samsung S26. I test di regressione comprendono i casi di backup danneggiati, rollback, riconoscimento locale nel CSV, download parziali e annullati, caricamento di Novità, recupero dell’avvio, conferma delle importazioni parziali e limite del registro diagnostico.
 
-Verifiche locali della 11.7.7:
+Verifiche locali della 11.7.8 completate il 3 dicembre 2026.
 
-- baseline: **308 test Flutter superati** prima delle modifiche;
-- suite finale: **334 test Flutter superati**, inclusi **26 nuovi test** di durata, layout, reattività, indice di esclusione, ranking e caricamento asincrono;
-- `fvm flutter gen-l10n` completato per tutte le 21 lingue supportate;
-- `fvm flutter analyze`: nessun problema;
-- **530 hash SHA-256 invariati**, prima e dopo la build, inclusi handler/Android Auto, Kotlin, Radio, onda, aggiornamenti, testi, cache, proxy e sentinella;
-- test widget sulle pagine reali Playlist, Preferiti e Home, schermi stretti e caratteri ingranditi, caricamento tardivo/timeout/offline e cache rifiltrata dopo l'aggiunta di un brano;
-- APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
+- **359 test Flutter superati**, inclusi 24 nuovi casi di regressione; ulteriore verifica finale dei 18 test dei servizi della manutenzione.
+- Localizzazioni generate per tutte le 21 lingue, analisi statica con zero segnalazioni e 18 test Python della sentinella superati.
+- **530 file tracciati protetti con SHA-256 invariato** rispetto alla base, inclusi handler e browser Android Auto, Kotlin, MediaStore, Radio, onda, tema, testi, aggiornamenti, proxy e sentinella. La funzione di pulizia della cache è stata confrontata separatamente.
+- APK ARM64 offuscata con simboli separati e certificato Dan King originale. Package, versione 11.7.8, codice 2021, firme v2/v3, allineamento ZIP e segmenti ELF a 16 KiB verificati. Sezioni debug e Build ID assenti da `libapp.so`.
 
-I nuovi test dei cataloghi usano trasporti simulati e non dipendono da risposte live. Verificano anche un bacino abbastanza ampio da produrre dodici proposte varie e impediscono la pubblicazione tardiva di risultati dopo cambiamenti della libreria. La suite contiene inoltre tutte le precedenti verifiche. Non sono state eseguite GitHub Actions remote né pubblicazioni automatiche.
-
-Artefatto della release:
+Artefatto locale verificato della release
 
 ```text
-artifacts/Musify-11.7.7-build2020-samsung-s26-arm64-obfuscated.apk
-SHA-256: 3B5ED00F47FE6296092B7F846BEDB3D78683334BE16DC26AF9FF07F4D0817863
+artifacts/Musify-11.7.8-build2021-samsung-s26-arm64-obfuscated.apk
+SHA-256 F9BBBC3FF9032DDD21CBA037863078BAA4C348B9392F8A61684CF405DC31873D
 ```
 
-Package `com.danilo.musify`, `versionName 11.7.7`, `versionCode 2020`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. La base **11.7.5 Modificata ha superato il collaudo dell'utente**; il nuovo **collaudo hardware 11.7.7 rimane da eseguire**, inclusi qualità delle proposte reali e scorrimento a 120 Hz. Non è stato effettuato un benchmark GPU o di consumo su questa build.
+Il file corrisponde alla versione stabile Android **11.7.8+2021**, collaudata dall’utente con esito positivo sul Samsung S26 il 3 dicembre 2026. La precedente 11.7.7 Modificata, con 335 test e impronta `CB2129E1…`, è la base della manutenzione. L’APK può aggiornare l’app in-place con la stessa firma. Il collaudo funzionale si aggiunge alle verifiche locali descritte sopra. Un benchmark strumentale a 120 Hz resta da eseguire.
+
+Il vecchio workflow automatico `release.yml` è stato rimosso dal manutentore. Questa manutenzione conserva i workflow correnti. Nessuna GitHub Action remota o pubblicazione è stata eseguita durante la preparazione dell’APK.
 
 ## Architettura della musica locale
 

@@ -12,6 +12,7 @@ import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart' show ytClient;
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
+import 'package:musify/utilities/local_csv_match.dart';
 import 'package:musify/utilities/playlist_csv.dart';
 import 'package:musify/utilities/song_source.dart';
 import 'package:musify/utilities/url_launcher.dart';
@@ -25,6 +26,7 @@ typedef _ImportRow = ({
   String artist,
   String? id,
   String? source,
+  String? duration,
 });
 
 class ImportSpotifyPlaylistPage extends StatefulWidget {
@@ -128,6 +130,7 @@ class _ImportSpotifyPlaylistPageState extends State<ImportSpotifyPlaylistPage> {
     final sourceIndex = headers.indexWhere(
       (header) => header == 'source' || header.contains('track source'),
     );
+    final durationIndex = headers.indexOf('duration');
     if (songIndex == -1 || artistIndex == -1) {
       showToast(context, context.l10n!.spotifyPlaylistInvalid);
       return;
@@ -151,6 +154,7 @@ class _ImportSpotifyPlaylistPageState extends State<ImportSpotifyPlaylistPage> {
             artist: entry.$2[artistIndex].trim(),
             id: _valueAt(entry.$2, trackIdIndex),
             source: _valueAt(entry.$2, sourceIndex),
+            duration: _valueAt(entry.$2, durationIndex),
           ),
         )
         .toList();
@@ -246,6 +250,9 @@ class _ImportSpotifyPlaylistPageState extends State<ImportSpotifyPlaylistPage> {
         batch.map((row) async {
           final localMatch = _findImportedLocalSong(row);
           if (localMatch != null) return (row, localMatch, false);
+          if (row.source == deviceLocalSource ||
+              row.id?.startsWith('local:') == true)
+            return (row, null, false);
           final (match, wasRateLimited) = await _findSongWithRetry(
             '${row.title} ${row.artist}',
             expectedArtist: row.artist,
@@ -340,10 +347,13 @@ class _ImportSpotifyPlaylistPageState extends State<ImportSpotifyPlaylistPage> {
         row.source == deviceLocalSource || (id?.startsWith('local:') ?? false);
     if (!isLocalReference || id == null || id.isEmpty) return null;
 
-    for (final song in localAudioService.localSongs.value) {
-      if (songIdentity(song) == id) return Map<String, dynamic>.from(song);
-    }
-    return null;
+    return matchLocalCsvSong(
+      localAudioService.localSongs.value,
+      title: row.title,
+      artist: row.artist,
+      id: id,
+      duration: row.duration,
+    );
   }
 
   String? _normalizeRemoteTrackId(String? value) {

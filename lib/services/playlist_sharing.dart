@@ -21,6 +21,7 @@
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:musify/main.dart';
 import 'package:musify/services/proxy_manager.dart';
@@ -30,6 +31,14 @@ import 'package:musify/utilities/playlist_csv.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
+
+class PlaylistImportResult {
+  const PlaylistImportResult(this.playlist, this.requested);
+  final Map<String, dynamic> playlist;
+  final int requested;
+  int get resolved => (playlist['list'] as List).length;
+  bool get partial => resolved < requested;
+}
 
 class PlaylistSharingService {
   static Future<bool> shareSongCollectionCsv({
@@ -73,44 +82,80 @@ class PlaylistSharingService {
     };
   }
 
-  static Future<Map<String, dynamic>> expandCompactPlaylist(
-    Map<String, dynamic> compactPlaylist,
-  ) async {
-    final List<dynamic> songIds = compactPlaylist['list'];
-    YoutubeExplode? ytClient;
+  static Future<PlaylistImportResult?> expandCompactPlaylist(
+    Map<String, dynamic> compactPlaylist, {
+    Future<Map> Function(String)? lookup,
+    bool? offline,
+    Duration budget = const Duration(seconds: 30),
+  }) async {
+    if (offline ?? offlineMode.value) return null;
+    final rawIds = compactPlaylist['list'];
+    final title = compactPlaylist['title'];
+    if (rawIds is! List ||
+        rawIds.isEmpty ||
+        rawIds.length > 2000 ||
+        title is! String ||
+        title.trim().isEmpty)
+      return null;
+    final ownsClient = lookup == null && useProxy.value;
+    YoutubeExplode? client;
     try {
-      if (useProxy.value) {
-        ytClient = await ProxyManager().getYoutubeExplodeClient();
-      } else {
-        ytClient = ProxyManager().getClientSync();
+      if (lookup == null) {
+        client = ownsClient
+            ? await ProxyManager().getYoutubeExplodeClient()
+            : ProxyManager().getClientSync();
+        if (client == null) return null;
       }
-
-      final expandedSongs = await Future.wait(
-        songIds.map((ytid) async {
+      final resolver =
+          lookup ??
+          ((String id) async =>
+              returnSongLayout(0, await client!.videos.get(id)));
+      final clock = Stopwatch()..start();
+      final results = <int, Map>{};
+      var next = 0;
+      Future<void> worker() async {
+        while (next < rawIds.length && clock.elapsed < budget) {
+          if (offline ?? offlineMode.value) return;
+          final index = next++;
+          final id = rawIds[index];
+          if (id is! String || !RegExp(r'^[A-Za-z0-9_-]{11}$').hasMatch(id))
+            continue;
           try {
-            final video = await ytClient!.videos.get(ytid);
-            return returnSongLayout(songIds.indexOf(ytid), video);
-          } catch (e, stackTrace) {
+            final remaining = budget - clock.elapsed;
+            final song = await resolver(id).timeout(
+              remaining < const Duration(seconds: 12)
+                  ? remaining
+                  : const Duration(seconds: 12),
+            );
+            if (clock.elapsed < budget && !(offline ?? offlineMode.value)) {
+              results[index] = song;
+            }
+          } catch (error, stackTrace) {
             logger.log(
-              'Error expanding song: $ytid',
-              error: e,
+              'Playlist link track unavailable',
+              error: error,
               stackTrace: stackTrace,
             );
-            return null;
           }
-        }),
-      );
-
-      return {
-        ...compactPlaylist,
-        'list': expandedSongs.where((song) => song != null).toList(),
-      };
-    } finally {
-      try {
-        if (useProxy.value) {
-          ytClient?.close();
         }
-      } catch (_) {}
+      }
+
+      await Future.wait(
+        List.generate(math.min(3, rawIds.length), (_) => worker()),
+      );
+      if (results.isEmpty || (offline ?? offlineMode.value)) return null;
+      return PlaylistImportResult({
+        'title': title,
+        'source': 'user-created',
+        if (compactPlaylist['image'] is String)
+          'image': compactPlaylist['image'],
+        'list': [
+          for (var index = 0; index < rawIds.length; index++)
+            if (results.containsKey(index)) results[index]!,
+        ],
+      }, rawIds.length);
+    } finally {
+      if (ownsClient) client?.close();
     }
   }
 
@@ -119,10 +164,11 @@ class PlaylistSharingService {
     return base64Url.encode(utf8.encode(json.encode(compactPlaylist)));
   }
 
-  static Future<Map<String, dynamic>?> decodeAndExpandPlaylist(
+  static Future<PlaylistImportResult?> decodeAndExpandPlaylist(
     String encodedPlaylist,
   ) async {
     try {
+      if (encodedPlaylist.length > 256000 || offlineMode.value) return null;
       final jsonString = utf8.decode(base64Url.decode(encodedPlaylist));
       final compactPlaylist = json.decode(jsonString) as Map<String, dynamic>;
       return await expandCompactPlaylist(compactPlaylist);

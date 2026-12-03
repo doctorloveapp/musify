@@ -308,5 +308,8 @@
   "collectionUnderMinute": "1分未満",
   "newDiscoveries": "新しい発見",
   "newDiscoveriesHint": "好みに合わせた最近のリリースを、見つかり次第表示します。",
-  "newDiscoveriesOffline": "新しいリリースを探すにはオンラインにしてください。"
+  "newDiscoveriesOffline": "新しいリリースを探すにはオンラインにしてください。",
+  "startupFailed": "Musifyを起動できませんでした。保存済みデータは保持されています。再試行してください。",
+  "startupRetry": "再試行",
+  "partialPlaylistImport": "{total}曲中{resolved}曲が見つかりました。利用可能な曲をインポートしますか？"
 }

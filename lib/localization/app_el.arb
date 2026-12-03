@@ -308,5 +308,8 @@
   "collectionUnderMinute": "<1 λεπ.",
   "newDiscoveries": "Νέες ανακαλύψεις",
   "newDiscoveriesHint": "Πρόσφατες κυκλοφορίες με βάση τα μουσικά σου γούστα, όταν είναι διαθέσιμες.",
-  "newDiscoveriesOffline": "Συνδέσου για να ανακαλύψεις νέες κυκλοφορίες."
+  "newDiscoveriesOffline": "Συνδέσου για να ανακαλύψεις νέες κυκλοφορίες.",
+  "startupFailed": "Το Musify δεν μπόρεσε να ξεκινήσει. Τα αποθηκευμένα δεδομένα διατηρήθηκαν. Δοκιμάστε ξανά.",
+  "startupRetry": "Δοκιμή ξανά",
+  "partialPlaylistImport": "Βρέθηκαν {resolved} από {total} κομμάτια. Εισαγωγή των διαθέσιμων κομματιών;"
 }

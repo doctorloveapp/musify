@@ -222,6 +222,7 @@ class NewDiscoveriesController extends ChangeNotifier {
     required this.resolveLibrary,
     required this.taste,
     required this.catalog,
+    this.tasteChanges = const [],
     this.readCache,
     this.writeCache,
     DateTime Function()? now,
@@ -229,9 +230,11 @@ class NewDiscoveriesController extends ChangeNotifier {
   }) : _now = now ?? DateTime.now {
     offline.addListener(_changed);
     for (final input in changes) input.addListener(_changed);
+    for (final input in tasteChanges) input.addListener(_tasteChanged);
   }
   final ValueListenable<bool> offline;
   final List<Listenable> changes;
+  final List<Listenable> tasteChanges;
   final DiscoveryLibrary Function() knownLibrary;
   final Future<DiscoveryLibrary> Function(DiscoveryRequest) resolveLibrary;
   final List<Map> Function() taste;
@@ -249,6 +252,13 @@ class NewDiscoveriesController extends ChangeNotifier {
   int _generation = 0;
   DiscoveryRequest? _request;
   Timer? _debounce;
+
+  void _tasteChanged() {
+    // Recent listening changes ranking inputs, not ownership. Let an in-flight
+    // discovery finish; the next scheduled refresh uses the latest taste.
+    if (!_started || _disposed || loading) return;
+    _changed();
+  }
 
   void _changed() {
     if (!_started || _disposed) return;
@@ -313,9 +323,9 @@ class NewDiscoveriesController extends ChangeNotifier {
       if (_attemptAt != null &&
           _now().difference(_attemptAt!) < const Duration(minutes: 15))
         return;
-      _attemptAt = _now();
       final pool = await request.run(() => catalog.candidates(seeds, request));
       if (!current()) return;
+      _attemptAt = pool == null || pool.isEmpty ? _now() : null;
       // Library mutations cancel this generation before it can publish.
       if (pool != null && pool.isNotEmpty) {
         final previous = {for (final song in _pool) songIdentity(song): song};
@@ -360,6 +370,7 @@ class NewDiscoveriesController extends ChangeNotifier {
     _debounce?.cancel();
     offline.removeListener(_changed);
     for (final input in changes) input.removeListener(_changed);
+    for (final input in tasteChanges) input.removeListener(_tasteChanged);
     super.dispose();
   }
 }

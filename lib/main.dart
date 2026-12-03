@@ -32,6 +32,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/hive_open.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_audio_service.dart';
@@ -47,6 +48,7 @@ import 'package:musify/utilities/language_utils.dart';
 import 'package:musify/utilities/playlist_cover.dart';
 import 'package:musify/utilities/playlist_utils.dart';
 import 'package:musify/utilities/sharing_intent.dart';
+import 'package:musify/widgets/app_startup.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:receive_sharing_intent/receive_sharing_intent.dart';
@@ -261,26 +263,23 @@ class _MusifyState extends State<Musify> with WidgetsBindingObserver {
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await initialisation();
-
-  runApp(const Musify());
+  runApp(const AppStartup(initialize: initialisation, child: Musify()));
 }
 
 Future<void> initialisation() async {
   // The audio service can be browsed by Android Auto before the phone UI is
   // shown, so filesystem-backed services must have their root ready first.
-  applicationDirPath = (await getApplicationDocumentsDirectory()).path;
-  await FilePaths.ensureDirectoriesExist();
-
   try {
+    applicationDirPath = (await getApplicationDocumentsDirectory()).path;
+    await FilePaths.ensureDirectoriesExist();
     await Hive.initFlutter();
 
     await Future.wait([
-      Hive.openBox('settings'),
-      Hive.openBox('user'),
-      Hive.openBox('userNoBackup'),
-      Hive.openBox('cache'),
-      Hive.openBox('localLibrary'),
+      openHiveBoxSafely('settings'),
+      openHiveBoxSafely('user'),
+      openHiveBoxSafely('userNoBackup'),
+      openHiveBoxSafely('cache'),
+      openHiveBoxSafely('localLibrary'),
     ]);
 
     applyYouTubeStreamFilterPreference();
@@ -340,6 +339,7 @@ Future<void> initialisation() async {
     }
   } catch (e, stackTrace) {
     logger.log('Initialization Error', error: e, stackTrace: stackTrace);
+    rethrow;
   }
 }
 
@@ -350,14 +350,24 @@ void handleIncomingLink(Uri? uri) async {
 
   try {
     final encodedPlaylist = uri.pathSegments[1];
-    final playlist = await PlaylistSharingService.decodeAndExpandPlaylist(
+    final imported = await PlaylistSharingService.decodeAndExpandPlaylist(
       encodedPlaylist,
     );
 
-    if (playlist == null) {
+    if (imported == null) {
       _showPlaylistError();
       return;
     }
+    final importContext = NavigationManager().context;
+    if (!importContext.mounted) return;
+    if (!await confirmPlaylistImport(
+          importContext,
+          imported.resolved,
+          imported.requested,
+        ) ||
+        !importContext.mounted)
+      return;
+    final playlist = imported.playlist;
 
     // Ensure the incoming playlist has a unique id so it can be removed later
     if (playlist['ytid'] == null || playlist['ytid'].toString().isEmpty) {
@@ -405,4 +415,32 @@ void _showPlaylistError() {
     NavigationManager().context,
     NavigationManager().context.l10n!.failedToLoadPlaylist,
   );
+}
+
+/// Confirm partial legacy imports before any mutation of the user's library.
+Future<bool> confirmPlaylistImport(
+  BuildContext context,
+  int resolved,
+  int total,
+) async {
+  if (resolved == 0) return false;
+  if (resolved == total) return true;
+  return await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(context.l10n!.confirmation),
+          content: Text(context.l10n!.partialPlaylistImport(resolved, total)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(context.l10n!.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(context.l10n!.confirm),
+            ),
+          ],
+        ),
+      ) ==
+      true;
 }
