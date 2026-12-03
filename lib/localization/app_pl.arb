@@ -302,5 +302,11 @@
   "yes": "Tak",
   "youtubePlaylistLinkOrId": "Link lub ID playlisty YouTube",
   "playerWave": "Animowana fala odtwarzacza",
-  "playerWaveDescription": "Pokazuj dekoracyjną falę podczas odtwarzania, bez analizy dźwięku."
+  "playerWaveDescription": "Pokazuj dekoracyjną falę podczas odtwarzania, bez analizy dźwięku.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours} godz. {minutes} min",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "Nowe odkrycia",
+  "newDiscoveriesHint": "Nowe wydania według Twojego gustu, gdy będą dostępne.",
+  "newDiscoveriesOffline": "Połącz się z siecią, by odkrywać nowe wydania."
 }

@@ -370,5 +370,28 @@
   "unplayableSongSkipped": "Song cannot be played, skipping to the next one.",
   "nowPlaying": "Now playing",
   "playerWave": "Animated player wave",
-  "playerWaveDescription": "Show a decorative wave while music plays. No audio analysis."
+  "playerWaveDescription": "Show a decorative wave while music plays. No audio analysis.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours}h {minutes}m",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "New discoveries",
+  "newDiscoveriesHint": "Recent releases selected for your listening tastes, when available.",
+  "newDiscoveriesOffline": "Go online to discover recent releases.",
+  "@collectionMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "@collectionHoursMinutes": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  }
 }

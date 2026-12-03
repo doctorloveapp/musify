@@ -302,5 +302,11 @@
   "yes": "Ναι",
   "youtubePlaylistLinkOrId": "YouTube playlist link or ID ",
   "playerWave": "Κινούμενο κύμα αναπαραγωγής",
-  "playerWaveDescription": "Διακοσμητικό κύμα κατά την αναπαραγωγή, χωρίς ανάλυση ήχου."
+  "playerWaveDescription": "Διακοσμητικό κύμα κατά την αναπαραγωγή, χωρίς ανάλυση ήχου.",
+  "collectionMinutes": "{minutes} λεπ.",
+  "collectionHoursMinutes": "{hours} ώ. {minutes} λεπ.",
+  "collectionUnderMinute": "<1 λεπ.",
+  "newDiscoveries": "Νέες ανακαλύψεις",
+  "newDiscoveriesHint": "Πρόσφατες κυκλοφορίες με βάση τα μουσικά σου γούστα, όταν είναι διαθέσιμες.",
+  "newDiscoveriesOffline": "Συνδέσου για να ανακαλύψεις νέες κυκλοφορίες."
 }

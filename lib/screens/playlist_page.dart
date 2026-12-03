@@ -35,6 +35,7 @@ import 'package:musify/services/playlist_sharing.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
+import 'package:musify/utilities/collection_duration.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/utilities/playlist_utils.dart';
@@ -291,6 +292,9 @@ class _PlaylistPageState extends State<PlaylistPage> {
         PlaylistHeader(
           title: _playlistTitle,
           songsLength: songsLength,
+          totalDuration: widget.isArtist
+              ? Duration.zero
+              : collectionDuration(_playlist['list'] as List? ?? const []),
           isAlbum: _playlist['isAlbum'] == true,
           isArtist: widget.isArtist,
           showTitle: false,

@@ -302,5 +302,11 @@
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "YouTube प्लेलिस्ट लिंक या ID",
   "playerWave": "प्लेयर में एनिमेटेड तरंग",
-  "playerWaveDescription": "संगीत बजने पर सजावटी तरंग दिखाएँ। ऑडियो का विश्लेषण नहीं होता।"
+  "playerWaveDescription": "संगीत बजने पर सजावटी तरंग दिखाएँ। ऑडियो का विश्लेषण नहीं होता।",
+  "collectionMinutes": "{minutes} मिनट",
+  "collectionHoursMinutes": "{hours} घंटे {minutes} मिनट",
+  "collectionUnderMinute": "1 मिनट से कम",
+  "newDiscoveries": "नई खोजें",
+  "newDiscoveriesHint": "आपकी पसंद के अनुसार हाल की रिलीज़, उपलब्ध होने पर।",
+  "newDiscoveriesOffline": "नई रिलीज़ खोजने के लिए ऑनलाइन हों।"
 }

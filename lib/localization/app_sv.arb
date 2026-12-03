@@ -302,5 +302,11 @@
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "Länk eller ID för YouTube-spellista",
   "playerWave": "Animerad våg i spelaren",
-  "playerWaveDescription": "Visa en dekorativ våg vid uppspelning. Ingen ljudanalys."
+  "playerWaveDescription": "Visa en dekorativ våg vid uppspelning. Ingen ljudanalys.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours} tim {minutes} min",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "Nya upptäckter",
+  "newDiscoveriesHint": "Nya utgåvor efter din musiksmak, när de finns tillgängliga.",
+  "newDiscoveriesOffline": "Anslut till nätet för att upptäcka nya utgåvor."
 }

@@ -302,5 +302,11 @@
   "yes": "Oui",
   "youtubePlaylistLinkOrId": "Lien ou identifiant d'une playlist YouTube",
   "playerWave": "Onde animée du lecteur",
-  "playerWaveDescription": "Afficher une onde décorative pendant la lecture, sans analyse audio."
+  "playerWaveDescription": "Afficher une onde décorative pendant la lecture, sans analyse audio.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours}h {minutes}min",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "Nouveautés",
+  "newDiscoveriesHint": "Sorties récentes selon tes goûts musicaux, dès qu’elles sont disponibles.",
+  "newDiscoveriesOffline": "Connecte-toi pour découvrir les nouvelles sorties."
 }

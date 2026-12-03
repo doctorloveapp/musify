@@ -302,5 +302,11 @@
   "yes": "Ya",
   "youtubePlaylistLinkOrId": "Tautan atau ID daftar putar YouTube",
   "playerWave": "Gelombang animasi pemutar",
-  "playerWaveDescription": "Tampilkan gelombang dekoratif saat musik diputar. Tanpa analisis audio."
+  "playerWaveDescription": "Tampilkan gelombang dekoratif saat musik diputar. Tanpa analisis audio.",
+  "collectionMinutes": "{minutes} mnt",
+  "collectionHoursMinutes": "{hours}j {minutes}mnt",
+  "collectionUnderMinute": "<1 mnt",
+  "newDiscoveries": "Penemuan baru",
+  "newDiscoveriesHint": "Rilisan terbaru sesuai selera musikmu, bila tersedia.",
+  "newDiscoveriesOffline": "Hubungkan ke internet untuk menemukan rilisan baru."
 }

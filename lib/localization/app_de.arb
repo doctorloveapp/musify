@@ -302,5 +302,11 @@
   "yes": "Ja",
   "youtubePlaylistLinkOrId": "Youtube-Playlist-Link oder ID einer Youtube-Playlist",
   "playerWave": "Animierte Welle im Player",
-  "playerWaveDescription": "Dekorative Welle bei der Wiedergabe anzeigen. Keine Audioanalyse."
+  "playerWaveDescription": "Dekorative Welle bei der Wiedergabe anzeigen. Keine Audioanalyse.",
+  "collectionMinutes": "{minutes} Min.",
+  "collectionHoursMinutes": "{hours} Std. {minutes} Min.",
+  "collectionUnderMinute": "<1 Min.",
+  "newDiscoveries": "Neu entdecken",
+  "newDiscoveriesHint": "Neue Veröffentlichungen passend zu deinem Musikgeschmack, sobald verfügbar.",
+  "newDiscoveriesOffline": "Gehe online, um neue Veröffentlichungen zu entdecken."
 }

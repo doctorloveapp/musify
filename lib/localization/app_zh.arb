@@ -302,5 +302,11 @@
   "yes": "是",
   "youtubePlaylistLinkOrId": "YouTube 播放列表链接或 ID",
   "playerWave": "播放器波形动画",
-  "playerWaveDescription": "播放时显示装饰性波形，不分析音频。"
+  "playerWaveDescription": "播放时显示装饰性波形，不分析音频。",
+  "collectionMinutes": "{minutes}分钟",
+  "collectionHoursMinutes": "{hours}小时{minutes}分钟",
+  "collectionUnderMinute": "不足1分钟",
+  "newDiscoveries": "新发现",
+  "newDiscoveriesHint": "找到符合你音乐品味的近期新歌时，将在此显示。",
+  "newDiscoveriesOffline": "联网以发现最新发行的歌曲。"
 }

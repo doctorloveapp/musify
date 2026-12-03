@@ -302,5 +302,11 @@
   "yes": "Да",
   "youtubePlaylistLinkOrId": "YouTube URL или ID плейлиста",
   "playerWave": "Анимированная волна в плеере",
-  "playerWaveDescription": "Декоративная волна во время воспроизведения, без анализа звука."
+  "playerWaveDescription": "Декоративная волна во время воспроизведения, без анализа звука.",
+  "collectionMinutes": "{minutes} мин",
+  "collectionHoursMinutes": "{hours} ч {minutes} мин",
+  "collectionUnderMinute": "<1 мин",
+  "newDiscoveries": "Новые открытия",
+  "newDiscoveriesHint": "Свежие релизы по вашему вкусу, когда доступны.",
+  "newDiscoveriesOffline": "Подключитесь к сети, чтобы найти новые релизы."
 }

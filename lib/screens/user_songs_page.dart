@@ -33,6 +33,7 @@ import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/playlist_sharing.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
+import 'package:musify/utilities/collection_duration.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/utilities/playlist_utils.dart';
@@ -193,6 +194,9 @@ class _UserSongsPageState extends State<UserSongsPage> {
           title: title,
           songsLength: songsLength,
           showTitle: false,
+          totalDuration: isLikedSongs
+              ? collectionDuration(_songs)
+              : Duration.zero,
         ),
         if (songsLength > 0) ...[
           Padding(

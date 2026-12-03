@@ -302,5 +302,11 @@
   "yes": "Так",
   "youtubePlaylistLinkOrId": "YouTube URL або ID плейлиста",
   "playerWave": "Анімована хвиля у плеєрі",
-  "playerWaveDescription": "Декоративна хвиля під час відтворення, без аналізу звуку."
+  "playerWaveDescription": "Декоративна хвиля під час відтворення, без аналізу звуку.",
+  "collectionMinutes": "{minutes} хв",
+  "collectionHoursMinutes": "{hours} год {minutes} хв",
+  "collectionUnderMinute": "<1 хв",
+  "newDiscoveries": "Нові відкриття",
+  "newDiscoveriesHint": "Свіжі релізи за вашим смаком, коли доступні.",
+  "newDiscoveriesOffline": "Підключіться до мережі, щоб знайти нові релізи."
 }

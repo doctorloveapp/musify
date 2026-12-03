@@ -302,5 +302,11 @@
   "yes": "Sim",
   "youtubePlaylistLinkOrId": "Link ou ID da playlist do YouTube",
   "playerWave": "Onda animada no reprodutor",
-  "playerWaveDescription": "Mostrar uma onda decorativa durante a reprodução, sem análise de áudio."
+  "playerWaveDescription": "Mostrar uma onda decorativa durante a reprodução, sem análise de áudio.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours}h {minutes}min",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "Novidades",
+  "newDiscoveriesHint": "Lançamentos recentes de acordo com o seu gosto, quando disponíveis.",
+  "newDiscoveriesOffline": "Conecte-se para descobrir novos lançamentos."
 }

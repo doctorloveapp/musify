@@ -302,5 +302,11 @@
   "yes": "はい",
   "youtubePlaylistLinkOrId": "YouTubeプレイリストのリンクまたはID",
   "playerWave": "プレーヤーの波アニメーション",
-  "playerWaveDescription": "再生中に装飾的な波を表示します。音声の解析は行いません。"
+  "playerWaveDescription": "再生中に装飾的な波を表示します。音声の解析は行いません。",
+  "collectionMinutes": "{minutes}分",
+  "collectionHoursMinutes": "{hours}時間{minutes}分",
+  "collectionUnderMinute": "1分未満",
+  "newDiscoveries": "新しい発見",
+  "newDiscoveriesHint": "好みに合わせた最近のリリースを、見つかり次第表示します。",
+  "newDiscoveriesOffline": "新しいリリースを探すにはオンラインにしてください。"
 }

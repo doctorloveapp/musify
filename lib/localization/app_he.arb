@@ -302,5 +302,11 @@
   "yes": "כן",
   "youtubePlaylistLinkOrId": "קישור או מזהה של פלייליסט YouTube",
   "playerWave": "גל מונפש בנגן",
-  "playerWaveDescription": "הצגת גל דקורטיבי בזמן הנגינה, ללא ניתוח שמע."
+  "playerWaveDescription": "הצגת גל דקורטיבי בזמן הנגינה, ללא ניתוח שמע.",
+  "collectionMinutes": "{minutes} דק׳",
+  "collectionHoursMinutes": "{hours} שע׳ {minutes} דק׳",
+  "collectionUnderMinute": "פחות מדקה",
+  "newDiscoveries": "תגליות חדשות",
+  "newDiscoveriesHint": "מהדורות חדשות לפי הטעם המוזיקלי שלך, כשיהיו זמינות.",
+  "newDiscoveriesOffline": "יש להתחבר לרשת כדי לגלות מהדורות חדשות."
 }

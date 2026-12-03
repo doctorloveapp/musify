@@ -29,6 +29,7 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/new_discoveries_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/app_utils.dart';
@@ -40,12 +41,21 @@ import 'package:musify/widgets/four_artwork_mosaic.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
+import 'package:musify/widgets/new_discoveries_section.dart';
 import 'package:musify/widgets/playlist_cube.dart';
 import 'package:musify/widgets/section_header.dart';
 import 'package:musify/widgets/song_bar.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key});
+  const HomePage({
+    this.suggestedPlaylistsLoader,
+    this.recommendedSongsLoader,
+    this.discoveriesController,
+    super.key,
+  });
+  final Future<List> Function()? suggestedPlaylistsLoader;
+  final Future<List> Function()? recommendedSongsLoader;
+  final NewDiscoveriesController? discoveriesController;
 
   @override
   _HomePageState createState() => _HomePageState();
@@ -60,10 +70,11 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _suggestedPlaylistsFuture = getPlaylists(
-      playlistsNum: recommendedCubesNumber,
-    );
-    _recommendedSongsFuture = getRecommendedSongs();
+    _suggestedPlaylistsFuture =
+        widget.suggestedPlaylistsLoader?.call() ??
+        getPlaylists(playlistsNum: recommendedCubesNumber);
+    _recommendedSongsFuture =
+        (widget.recommendedSongsLoader ?? getRecommendedSongs)();
     externalRecommendations.addListener(_refreshRecommendedSongs);
     lastPlayedCustomPlaylistId.addListener(_refreshCollectionMosaics);
     userCustomPlaylists.addListener(_refreshCollectionMosaics);
@@ -85,7 +96,8 @@ class _HomePageState extends State<HomePage> {
   void _refreshRecommendedSongs() {
     if (!mounted) return;
     setState(() {
-      _recommendedSongsFuture = getRecommendedSongs();
+      _recommendedSongsFuture =
+          (widget.recommendedSongsLoader ?? getRecommendedSongs)();
     });
   }
 
@@ -142,8 +154,18 @@ class _HomePageState extends State<HomePage> {
             ),
             _buildCollectionCards(),
             _buildSuggestedPlaylists(playlistHeight),
-            _buildCurrentMonthRecapSection(),
-            _buildRecommendedSongsSection(),
+            KeyedSubtree(
+              key: const ValueKey('home_time_machine'),
+              child: _buildCurrentMonthRecapSection(),
+            ),
+            NewDiscoveriesSection(
+              key: const ValueKey('home_new_discoveries'),
+              controller: widget.discoveriesController,
+            ),
+            KeyedSubtree(
+              key: const ValueKey('home_recommended'),
+              child: _buildRecommendedSongsSection(),
+            ),
             const MiniPlayerBottomSpace(),
           ],
         ),

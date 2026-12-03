@@ -370,5 +370,11 @@
   "unplayableSongSkipped": "Brano non riproducibile, salto al successivo.",
   "nowPlaying": "In riproduzione",
   "playerWave": "Onda animata nel player",
-  "playerWaveDescription": "Mostra un’onda decorativa durante la riproduzione, senza analizzare l’audio."
+  "playerWaveDescription": "Mostra un’onda decorativa durante la riproduzione, senza analizzare l’audio.",
+  "collectionMinutes": "{minutes} min",
+  "collectionHoursMinutes": "{hours}h {minutes}m",
+  "collectionUnderMinute": "<1 min",
+  "newDiscoveries": "Novità",
+  "newDiscoveriesHint": "Nuove uscite in base ai tuoi ascolti, appena disponibili.",
+  "newDiscoveriesOffline": "Torna online per scoprire nuove uscite."
 }

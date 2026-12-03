@@ -302,5 +302,11 @@
   "yes": "Igen",
   "youtubePlaylistLinkOrId": "YouTube lejátszási lista vagy azonosító",
   "playerWave": "Animált hullám a lejátszóban",
-  "playerWaveDescription": "Díszítő hullám megjelenítése lejátszás közben, hangelemzés nélkül."
+  "playerWaveDescription": "Díszítő hullám megjelenítése lejátszás közben, hangelemzés nélkül.",
+  "collectionMinutes": "{minutes} perc",
+  "collectionHoursMinutes": "{hours} ó {minutes} p",
+  "collectionUnderMinute": "<1 perc",
+  "newDiscoveries": "Újdonságok",
+  "newDiscoveriesHint": "Friss megjelenések a zenei ízlésed alapján, amikor elérhetők.",
+  "newDiscoveriesOffline": "Csatlakozz az új megjelenések felfedezéséhez."
 }

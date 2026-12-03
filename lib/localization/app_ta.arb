@@ -302,5 +302,11 @@
   "yes": "ஆம்",
   "youtubePlaylistLinkOrId": "YouTube பிளேலிஸ்ட் இணைப்பு அல்லது ID",
   "playerWave": "பிளேயரில் அசையும் அலை",
-  "playerWaveDescription": "இசை இயங்கும்போது அலங்கார அலையைக் காட்டு. ஒலிப் பகுப்பாய்வு இல்லை."
+  "playerWaveDescription": "இசை இயங்கும்போது அலங்கார அலையைக் காட்டு. ஒலிப் பகுப்பாய்வு இல்லை.",
+  "collectionMinutes": "{minutes} நிமி",
+  "collectionHoursMinutes": "{hours} மணி {minutes} நிமி",
+  "collectionUnderMinute": "1 நிமிடத்திற்கும் குறைவு",
+  "newDiscoveries": "புதிய கண்டுபிடிப்புகள்",
+  "newDiscoveriesHint": "உங்கள் இசை ரசனைக்கேற்ற புதிய வெளியீடுகள், கிடைக்கும்போது.",
+  "newDiscoveriesOffline": "புதிய வெளியீடுகளைக் கண்டறிய இணையத்தில் இணையவும்."
 }

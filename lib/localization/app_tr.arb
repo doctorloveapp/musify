@@ -302,5 +302,11 @@
   "yes": "Evet",
   "youtubePlaylistLinkOrId": "YouTube listesi bağlantısı veya ID'si",
   "playerWave": "Oynatıcıda animasyonlu dalga",
-  "playerWaveDescription": "Müzik çalarken dekoratif dalga göster. Ses analizi yapılmaz."
+  "playerWaveDescription": "Müzik çalarken dekoratif dalga göster. Ses analizi yapılmaz.",
+  "collectionMinutes": "{minutes} dk",
+  "collectionHoursMinutes": "{hours} sa {minutes} dk",
+  "collectionUnderMinute": "<1 dk",
+  "newDiscoveries": "Yeni keşifler",
+  "newDiscoveriesHint": "Müzik zevkine uygun yeni çıkanlar, bulunduğunda burada gösterilir.",
+  "newDiscoveriesOffline": "Yeni çıkanları keşfetmek için internete bağlan."
 }

@@ -5,7 +5,7 @@
 
   **Streaming, playlist e musica locale in un unico player per Android.**
 
-  [![Versione](https://img.shields.io/badge/versione-11.7.5-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
+  [![Versione](https://img.shields.io/badge/versione-11.7.7-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases/latest)
   [![Android](https://img.shields.io/badge/Android-7--16-black?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
   [![Flutter](https://img.shields.io/badge/Flutter-3.47.2-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
   [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square&color=D4AF37)](LICENSE)
@@ -74,6 +74,7 @@ La [revisione tecnica completa](docs/upstream-reviews/2026-11-15.md) documenta d
 
 - playlist personalizzate contenenti insieme brani online, offline e locali;
 - aggiunta dei nuovi brani in prima posizione e aggiornamento immediato della schermata aperta;
+- durata complessiva nota nelle playlist personali/online e nei Preferiti, aggiornata insieme alla raccolta e mostrata in minuti oppure ore/minuti;
 - evidenziazione visiva del brano attualmente in riproduzione nelle playlist e nei Preferiti;
 - aggiunta simultanea di tutti i brani di una playlist ai Preferiti;
 - copertine automatiche persistenti con immagini uniche e layout adattivo 2×2, diviso in due o singolo;
@@ -94,6 +95,7 @@ La [revisione tecnica completa](docs/upstream-reviews/2026-11-15.md) documenta d
 - localizzazione automatica basata sulla lingua del dispositivo;
 - backup e ripristino dei dati trasferibili;
 - controllo aggiornamenti GitHub configurabile, indicatore nelle Impostazioni e singola SnackBar per sessione, anche con risposta di rete successiva al caricamento della Home;
+- sezione Home **Novità**, tra Time Machine e Raccomandati per te, con un obiettivo di dodici scoperte recenti personalizzate ed esclusione dei brani già posseduti;
 - compatibilità da Android 7 ad Android 16;
 - nessuna pubblicità e nessun abbonamento.
 
@@ -105,7 +107,19 @@ La prima voce è **Vai all'album**, al posto di **Riproduci successivo**. Se il 
 
 Quando l'album è pronto, il Player si chiude e viene mostrata la pagina album esistente. Per contenuti senza un album disponibile compare una SnackBar non bloccante. I file locali non mostrano album, artista o download remoto; nel Player non sono presenti rimozione dalla playlist, rinomina o altre azioni prive di contesto esplicito. La navigazione online non avvia lookup quando è attiva la modalità offline.
 
-## Novità 11.7.5 — onda decorativa e aggiornamenti
+## Novità 11.7.7 — durata delle raccolte e scoperte musicali
+
+Le playlist personali e online, gli album aperti nella stessa pagina e i **Brani Preferiti** mostrano la durata complessiva conosciuta subito dopo il numero dei brani. Il badge riusa lo stile esistente e va a capo centrato quando manca spazio. Somma i metadati disponibili di brani remoti, scaricati e locali, senza avviare richieste di rete per quelli mancanti. Non mostra secondi: per esempio `42 min`, `18h 25m` oppure `<1 min` per una durata positiva inferiore al minuto. Resta nascosto soltanto quando la raccolta è vuota o non contiene alcuna durata positiva nota; aggiunte e rimozioni lo aggiornano immediatamente.
+
+La Home mantiene l'ordine **Playlist suggerite → Time Machine → Novità → Raccomandati per te**. Novità punta a **dodici proposte**: parte dagli artisti ascoltati e apprezzati e amplia la ricerca agli artisti affini del catalogo YouTube Music. Incrocia le tracce delle uscite recenti con pubblicazioni YouTube degli ultimi **180 giorni**, provenienti dai canali degli artisti o corrispondenti al loro nome ufficiale. Le proposte usano le normali righe brano: riproduzione, Preferiti, playlist e menu contestuale.
+
+Il ranking combina affinità, freschezza e popolarità. Alla prima rilevazione usa le visualizzazioni rapportate all'età della pubblicazione; quando due rilevazioni in cache sono disponibili usa anche la crescita osservata. È una selezione personalizzata, **non una classifica ufficiale YouTube**. Non vengono utilizzati servizi Apple, nuove chiavi API o un nuovo provider audio.
+
+Preferiti e tutte le playlist dell'utente, comprese cartelle e raccolte online salvate, alimentano l'indice di esclusione. Sono esclusi identità già presenti, titoli normalizzati e versioni live/acustiche/remaster, file `local:` e dirette. Il confronto sui titoli è volutamente conservativo e può scartare anche omonimi: privilegia l'assenza di ripetizioni. Non riconosce acusticamente registrazioni con metadati completamente diversi. Se l'app non può verificare una playlist online o i metadati necessari, non pubblica proposte potenzialmente già possedute. Se i candidati verificabili sono meno di dieci, mostra soltanto quelli validi, senza riempire la sezione con brani estranei.
+
+Novità viene caricata **dopo il primo frame**, con richieste limitate e un budget di lavoro di 18 secondi, senza attese sulla Home o popup. Una cache generica di sei ore evita richieste a ogni apertura e viene filtrata nuovamente rispetto alla libreria corrente. Dopo un tentativo senza risultati, una pausa minima di 15 minuti evita ripetizioni ravvicinate. Offline non avvia il caricamento remoto; errori e timeout lasciano utilizzabile l'intera Home. Solo dodici righe possono essere visualizzate, isolate dal resto della pagina con `RepaintBoundary`; nessun blur aggiuntivo o analisi audio.
+
+## Onda decorativa e aggiornamenti — dalla 11.7.5
 
 In **Impostazioni > Preferenze > Onda animata nel player**, un nuovo interruttore persistente controlla tre curve morbide sovrapposte, con estremità sfumate e colori derivati dal **Colore principale**. È **attivo per impostazione iniziale**. Il disegno conserva anche le tinte neutre e adatta la luminosità alla modalità chiara, scura o nero puro, senza aggiungere uno sfondo al Player.
 
@@ -390,17 +404,17 @@ Build ARM64 offuscata per Samsung Galaxy S26, mantenendo il `versionCode` dichia
 fvm flutter build apk --release --flavor github `
   --target-platform android-arm64 `
   --obfuscate `
-  --split-debug-info=artifacts/symbols/11.7.5-build2019/android-arm64
+  --split-debug-info=artifacts/symbols/11.7.7-build2020/android-arm64
 ```
 
-L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.5+2019` incrementa il `versionCode` a `2019`, rispetto al `2018` della base stabile 11.7.3.
+L'APK viene prodotto in `build/app/outputs/flutter-apk/app-github-release.apk`. Le dipendenze native possono includere librerie accessorie di altre ABI anche con `--target-platform android-arm64`: l'artefatto finale in `artifacts/` viene ripacchettizzato per la sola `arm64-v8a`, riallineato e rifirmato con il certificato originale. Non modificare lo ZIP dopo la firma. Non aggiungere `--split-per-abi`: Flutter applica agli APK split un offset numerico specifico per ABI. La release `11.7.7+2020` incrementa il `versionCode` a `2020`, rispetto al `2019` della base 11.7.5 Modificata.
 
 La directory indicata con `--split-debug-info` contiene la mappa necessaria a simbolizzare gli stack trace della build offuscata. Deve essere archiviata in modo sicuro insieme alla release e non pubblicata come allegato scaricabile. Esempio:
 
 ```bash
 fvm flutter symbolize \
   -i crash_stacktrace.txt \
-  -d artifacts/symbols/11.7.5-build2019/android-arm64/app.android-arm64.symbols
+  -d artifacts/symbols/11.7.7-build2020/android-arm64/app.android-arm64.symbols
 ```
 
 Build APK F-Droid:
@@ -434,30 +448,28 @@ fvm flutter build apk --release --flavor github
 fvm flutter build apk --release --flavor fdroid
 ```
 
-La release **11.7.5+2019** parte dalla **11.7.3+2018**, già collaudata sul dispositivo dall'utente. Aggiunge l'onda decorativa e corregge la notifica degli aggiornamenti; conserva le protezioni della pertinenza musicale Radio e tutte le funzionalità precedenti.
+La release **11.7.7+2020** parte dalla **11.7.5 Modificata**, pienamente collaudata sul Samsung S26 dall'utente. Aggiunge esclusivamente durata delle raccolte e sezione Home Novità. Android Auto, Kotlin, locale, Radio, onda e relativo riposo, aggiornamenti, testi, resilienza, filtri, CSV, riordino, cleanup e sentinella conservano il codice della base verificata.
 
-Verifiche locali della 11.7.5:
+Verifiche locali della 11.7.7:
 
-- baseline: **282 test Flutter superati** prima delle modifiche;
-- suite finale: **306 test Flutter superati**, inclusi **24 nuovi test** su onda, preferenza persistente, layout, lifecycle e aggiornamenti;
+- baseline: **308 test Flutter superati** prima delle modifiche;
+- suite finale: **334 test Flutter superati**, inclusi **26 nuovi test** di durata, layout, reattività, indice di esclusione, ranking e caricamento asincrono;
 - `fvm flutter gen-l10n` completato per tutte le 21 lingue supportate;
 - `fvm flutter analyze`: nessun problema;
-- **18 test Python** della sentinella superati, senza modificarne la configurazione;
-- **437 hash SHA-256 invariati**, prima e dopo la build, incluso l'intero handler, browser/artwork Android Auto, Kotlin, Radio, cache, proxy e sentinella;
-- anteprime del Player verificate in modalità chiara e scura, test di spazio compatto/orizzontale e caratteri ingranditi;
-- 120 tick simulati a intervalli di circa 8,33 ms senza ricostruzioni o layout del contenitore: è un test d'isolamento del disegno, non una misurazione dei frame sul dispositivo;
+- **530 hash SHA-256 invariati**, prima e dopo la build, inclusi handler/Android Auto, Kotlin, Radio, onda, aggiornamenti, testi, cache, proxy e sentinella;
+- test widget sulle pagine reali Playlist, Preferiti e Home, schermi stretti e caratteri ingranditi, caricamento tardivo/timeout/offline e cache rifiltrata dopo l'aggiunta di un brano;
 - APK esclusivamente ARM64 offuscata, simboli separati, firma originale Dan King v2/v3 e allineamento 16 KiB verificati; sezioni DWARF/Build ID assenti da `libapp.so`.
 
-I nuovi test degli aggiornamenti usano un trasporto HTTP simulato: coprono risposta tardiva dopo l'apertura della Home, assenza di richieste con controllo disattivato/offline, disattivazione durante la richiesta e assenza di notifiche duplicate nella stessa sessione. Non sono state eseguite GitHub Actions remote né pubblicazioni automatiche.
+I nuovi test dei cataloghi usano trasporti simulati e non dipendono da risposte live. Verificano anche un bacino abbastanza ampio da produrre dodici proposte varie e impediscono la pubblicazione tardiva di risultati dopo cambiamenti della libreria. La suite contiene inoltre tutte le precedenti verifiche. Non sono state eseguite GitHub Actions remote né pubblicazioni automatiche.
 
 Artefatto della release:
 
 ```text
-artifacts/Musify-11.7.5-build2019-samsung-s26-arm64-obfuscated.apk
-SHA-256: D35B43DBD8ADDFB622AFFE76461496AEABB7CA5D6246A347AC9644DF355494DB
+artifacts/Musify-11.7.7-build2020-samsung-s26-arm64-obfuscated.apk
+SHA-256: 3B5ED00F47FE6296092B7F846BEDB3D78683334BE16DC26AF9FF07F4D0817863
 ```
 
-Package `com.danilo.musify`, `versionName 11.7.5`, `versionCode 2019`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. **Il collaudo hardware della 11.7.5 è da eseguire**, inclusa la fluidità a 120 Hz e il consumo sul Galaxy S26. La conferma della base 11.7.3 non viene estesa automaticamente alla nuova APK.
+Package `com.danilo.musify`, `versionName 11.7.7`, `versionCode 2020`, certificato originale per aggiornamento in-place. Installare senza disinstallare o cancellare i dati. La base **11.7.5 Modificata ha superato il collaudo dell'utente**; il nuovo **collaudo hardware 11.7.7 rimane da eseguire**, inclusi qualità delle proposte reali e scorrimento a 120 Hz. Non è stato effettuato un benchmark GPU o di consumo su questa build.
 
 ## Architettura della musica locale
 

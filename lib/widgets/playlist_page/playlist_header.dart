@@ -22,6 +22,7 @@
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
+import 'package:musify/utilities/collection_duration.dart';
 
 /// The metadata and actions below a playlist, album or artist hero.
 class PlaylistHeader extends StatelessWidget {
@@ -29,6 +30,7 @@ class PlaylistHeader extends StatelessWidget {
     super.key,
     required this.title,
     this.songsLength,
+    this.totalDuration = Duration.zero,
     this.isAlbum,
     this.isArtist = false,
     this.showTitle = true,
@@ -40,6 +42,7 @@ class PlaylistHeader extends StatelessWidget {
 
   /// Left null by the artist page, which does not hold the song list itself.
   final int? songsLength;
+  final Duration totalDuration;
   final bool? isAlbum;
   final bool isArtist;
   final bool showTitle;
@@ -75,48 +78,64 @@ class PlaylistHeader extends StatelessWidget {
             const SizedBox(height: 10),
           ] else
             const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (isArtist)
-                _Chip(
-                  icon: FluentIcons.person_16_regular,
-                  label: context.l10n!.artist,
-                  color: colorScheme.primaryContainer,
-                  onColor: colorScheme.onPrimaryContainer,
-                  theme: theme,
-                )
-              else if (isAlbum != null)
-                _Chip(
-                  icon: isAlbum!
-                      ? FluentIcons.cd_16_regular
-                      : FluentIcons.apps_list_24_regular,
-                  label: isAlbum!
-                      ? context.l10n!.album
-                      : context.l10n!.playlist,
-                  color: colorScheme.primaryContainer,
-                  onColor: colorScheme.onPrimaryContainer,
-                  theme: theme,
-                ),
-              if (songsLength != null)
-                _Chip(
-                  icon: FluentIcons.text_bullet_list_24_filled,
-                  label: '$songsLength ${context.l10n!.songs}',
-                  color: colorScheme.secondaryContainer,
-                  onColor: colorScheme.onSecondaryContainer,
-                  theme: theme,
-                ),
-              if (monthlyListeners != null)
-                _Chip(
-                  icon: FluentIcons.headphones_20_filled,
-                  label: '$monthlyListeners ${context.l10n!.monthlyListeners}',
-                  color: colorScheme.secondaryContainer,
-                  onColor: colorScheme.onSecondaryContainer,
-                  theme: theme,
-                ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (isArtist)
+                  _Chip(
+                    icon: FluentIcons.person_16_regular,
+                    label: context.l10n!.artist,
+                    color: colorScheme.primaryContainer,
+                    onColor: colorScheme.onPrimaryContainer,
+                    theme: theme,
+                  )
+                else if (isAlbum != null)
+                  _Chip(
+                    icon: isAlbum!
+                        ? FluentIcons.cd_16_regular
+                        : FluentIcons.apps_list_24_regular,
+                    label: isAlbum!
+                        ? context.l10n!.album
+                        : context.l10n!.playlist,
+                    color: colorScheme.primaryContainer,
+                    onColor: colorScheme.onPrimaryContainer,
+                    theme: theme,
+                  ),
+                if (songsLength != null)
+                  _Chip(
+                    icon: FluentIcons.text_bullet_list_24_filled,
+                    label: '$songsLength ${context.l10n!.songs}',
+                    color: colorScheme.secondaryContainer,
+                    onColor: colorScheme.onSecondaryContainer,
+                    theme: theme,
+                  ),
+                if ((songsLength ?? 0) > 0 && totalDuration > Duration.zero)
+                  _Chip(
+                    key: const ValueKey('collection_duration'),
+                    icon: FluentIcons.clock_16_regular,
+                    label: collectionDurationLabel(
+                      totalDuration,
+                      context.l10n!,
+                    ),
+                    color: colorScheme.secondaryContainer,
+                    onColor: colorScheme.onSecondaryContainer,
+                    theme: theme,
+                  ),
+                if (monthlyListeners != null)
+                  _Chip(
+                    icon: FluentIcons.headphones_20_filled,
+                    label:
+                        '$monthlyListeners ${context.l10n!.monthlyListeners}',
+                    color: colorScheme.secondaryContainer,
+                    onColor: colorScheme.onSecondaryContainer,
+                    theme: theme,
+                  ),
+              ],
+            ),
           ),
           if (description != null && description!.trim().isNotEmpty)
             _Description(description!.trim()),
@@ -165,6 +184,7 @@ class _DescriptionState extends State<_Description> {
 
 class _Chip extends StatelessWidget {
   const _Chip({
+    super.key,
     required this.icon,
     required this.label,
     required this.color,
@@ -191,12 +211,14 @@ class _Chip extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: onColor),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: theme.textTheme.labelMedium?.copyWith(
-              color: onColor,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.2,
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: onColor,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 0.2,
+              ),
             ),
           ),
         ],

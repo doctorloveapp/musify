@@ -302,5 +302,11 @@
   "yes": "Yes",
   "youtubePlaylistLinkOrId": "유튜브 재생목록 링크 또는 ID ",
   "playerWave": "플레이어 파형 애니메이션",
-  "playerWaveDescription": "재생 중 장식용 파형을 표시합니다. 오디오를 분석하지 않습니다."
+  "playerWaveDescription": "재생 중 장식용 파형을 표시합니다. 오디오를 분석하지 않습니다.",
+  "collectionMinutes": "{minutes}분",
+  "collectionHoursMinutes": "{hours}시간 {minutes}분",
+  "collectionUnderMinute": "1분 미만",
+  "newDiscoveries": "새로운 발견",
+  "newDiscoveriesHint": "취향에 맞는 최신 곡이 있으면 여기에 표시됩니다.",
+  "newDiscoveriesOffline": "새로운 곡을 찾으려면 인터넷에 연결하세요."
 }
