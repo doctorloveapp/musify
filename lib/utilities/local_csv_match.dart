@@ -16,18 +16,48 @@ Map<String, dynamic>? matchLocalCsvSong(
   String? id,
   dynamic duration,
 }) {
+  final candidates = findLocalCsvCandidates(
+    library,
+    title: title,
+    artist: artist,
+    duration: duration,
+  );
+  return candidates.length == 1
+      ? Map<String, dynamic>.from(candidates.single)
+      : null;
+}
+
+List<Map<String, dynamic>> findLocalCsvCandidates(
+  Iterable<Map> library, {
+  required String title,
+  required String artist,
+  String? album,
+  dynamic duration,
+  dynamic size,
+}) {
   final expectedDuration = readMediaDuration(duration);
   final candidates = library.where((song) {
+    final metadata = song['originalMetadata'] is Map
+        ? song['originalMetadata'] as Map
+        : song;
     if (!isDeviceLocalSong(song) ||
-        _words('${song['title'] ?? ''}') != _words(title) ||
-        _words('${song['artist'] ?? ''}') != _words(artist))
+        song['missing'] == true ||
+        _words('${metadata['title'] ?? ''}') != _words(title) ||
+        _words('${metadata['artist'] ?? ''}') != _words(artist))
       return false;
-    final actual = readMediaDuration(song['duration']);
+    if (album != null &&
+        album.trim().isNotEmpty &&
+        _words('${metadata['album'] ?? ''}') != _words(album))
+      return false;
+    if (size is num &&
+        size > 0 &&
+        metadata['size'] is num &&
+        size != metadata['size'])
+      return false;
+    final actual = readMediaDuration(metadata['duration']);
     return expectedDuration == null ||
         (actual != null &&
             (actual - expectedDuration).inMilliseconds.abs() <= 2000);
   }).toList();
-  // An ID match alone cannot disambiguate files on a different device.
-  if (candidates.length != 1) return null;
-  return Map<String, dynamic>.from(candidates.single);
+  return candidates.map(Map<String, dynamic>.from).toList();
 }

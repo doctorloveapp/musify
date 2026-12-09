@@ -59,6 +59,9 @@ ColorScheme getAppColorScheme(
     return ColorScheme.fromSeed(
       seedColor: primaryColorSetting,
       brightness: brightness,
+      dynamicSchemeVariant: primaryColorSetting == Colors.black
+          ? DynamicSchemeVariant.monochrome
+          : DynamicSchemeVariant.tonalSpot,
     );
   }
 }

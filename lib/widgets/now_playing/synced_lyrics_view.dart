@@ -22,11 +22,14 @@
 import 'dart:async';
 
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/services/lyrics/lyrics_models.dart';
+import 'package:musify/widgets/now_playing/player_lyrics_appearance.dart';
+import 'package:musify/widgets/now_playing/whole_lyric_lines.dart';
 
 /// Shows time-synced lyrics: the current line is highlighted and kept in view,
 /// tapping a line seeks to it, and the timing can be nudged with +/- buttons
@@ -38,6 +41,8 @@ class SyncedLyricsView extends StatefulWidget {
     this.positionStream,
     this.initialPosition,
     this.onSeek,
+    this.immersive = false,
+    this.trackKey,
   });
 
   final Stream<PositionData>? positionStream;
@@ -45,17 +50,25 @@ class SyncedLyricsView extends StatefulWidget {
   final Future<void> Function(Duration)? onSeek;
 
   final Lyrics lyrics;
+  final bool immersive;
+  final String? trackKey;
 
   @override
   State<SyncedLyricsView> createState() => _SyncedLyricsViewState();
 }
 
 class _SyncedLyricsViewState extends State<SyncedLyricsView> {
+  // Session-only: no new Hive fields, portable-backup format or audio state.
+  static final _offsets = <String, Duration>{};
   static const Duration _offsetStep = Duration(milliseconds: 500);
   static const Duration _manualScrollPause = Duration(seconds: 4);
   static const Duration _scrollDuration = Duration(milliseconds: 350);
 
   StreamSubscription<PositionData>? _positionSubscription;
+  final _immersiveScroll = ScrollController();
+  List<double> _lineHeights = const [], _lineOffsets = const [];
+  int? _geometryKey;
+  double _edgePadding = 0;
   List<GlobalKey> _lineKeys = const [];
   Duration _position = Duration.zero;
   Duration _offset = Duration.zero;
@@ -63,11 +76,16 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   DateTime _autoScrollResumesAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   List<LyricLine> get _lines => widget.lyrics.synced ?? const <LyricLine>[];
+  String? get _offsetKey => widget.trackKey == null
+      ? null
+      : '${widget.trackKey}|${widget.lyrics.source}|'
+            '${Object.hashAll(_lines.map((l) => Object.hash(l.start, l.text)))}';
 
   @override
   void initState() {
     super.initState();
     _prepareLines();
+    _offset = _offsets[_offsetKey] ?? Duration.zero;
     _position =
         widget.initialPosition ?? audioHandler.currentPositionData.position;
     _activeIndex = _computeActiveIndex();
@@ -84,9 +102,15 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   @override
   void didUpdateWidget(SyncedLyricsView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.lyrics, widget.lyrics)) {
+    final lyricsChanged = !identical(oldWidget.lyrics, widget.lyrics);
+    if (lyricsChanged || oldWidget.immersive != widget.immersive) {
       _prepareLines();
-      _offset = Duration.zero;
+      if (lyricsChanged) _offset = _offsets[_offsetKey] ?? Duration.zero;
+      _activeIndex = _computeActiveIndex();
+      _scheduleScrollToActive(animate: false);
+    }
+    if (oldWidget.trackKey != widget.trackKey) {
+      _offset = _offsets[_offsetKey] ?? Duration.zero;
       _activeIndex = _computeActiveIndex();
       _scheduleScrollToActive(animate: false);
     }
@@ -95,11 +119,15 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
   @override
   void dispose() {
     unawaited(_positionSubscription?.cancel());
+    _immersiveScroll.dispose();
     super.dispose();
   }
 
   void _prepareLines() {
-    _lineKeys = List<GlobalKey>.generate(_lines.length, (_) => GlobalKey());
+    _lineKeys = widget.immersive
+        ? const []
+        : List<GlobalKey>.generate(_lines.length, (_) => GlobalKey());
+    _geometryKey = null;
   }
 
   int _computeActiveIndex() => widget.lyrics.lineIndexAt(_position + _offset);
@@ -115,6 +143,31 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (DateTime.now().isBefore(_autoScrollResumesAt)) return;
+      if (widget.immersive) {
+        if (!_immersiveScroll.hasClients ||
+            _activeIndex < 0 ||
+            _activeIndex >= _lineOffsets.length)
+          return;
+        final position = _immersiveScroll.position;
+        final target =
+            (_edgePadding +
+                    _lineOffsets[_activeIndex] -
+                    (position.viewportDimension - _lineHeights[_activeIndex]) *
+                        0.4)
+                .clamp(position.minScrollExtent, position.maxScrollExtent);
+        if (animate) {
+          unawaited(
+            _immersiveScroll.animateTo(
+              target,
+              duration: _scrollDuration,
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        } else {
+          _immersiveScroll.jumpTo(target);
+        }
+        return;
+      }
       if (_activeIndex < 0 || _activeIndex >= _lineKeys.length) return;
 
       final lineContext = _lineKeys[_activeIndex].currentContext;
@@ -136,6 +189,14 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
       _offset = delta == Duration.zero ? Duration.zero : _offset + delta;
       _activeIndex = _computeActiveIndex();
     });
+    final key = _offsetKey;
+    if (key != null) {
+      _offsets.remove(key);
+      if (_offset != Duration.zero) _offsets[key] = _offset;
+      while (_offsets.length > 128) {
+        _offsets.remove(_offsets.keys.first);
+      }
+    }
     _autoScrollResumesAt = DateTime.fromMillisecondsSinceEpoch(0);
     _scheduleScrollToActive();
   }
@@ -176,6 +237,8 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
             },
             child: LayoutBuilder(
               builder: (context, constraints) {
+                if (widget.immersive)
+                  return _buildImmersiveLines(context, constraints, textColor);
                 // Blank space above and below lets the first and last lines
                 // reach the vertical middle of the card.
                 final edgePadding = constraints.maxHeight * 0.4;
@@ -215,23 +278,109 @@ class _SyncedLyricsViewState extends State<SyncedLyricsView> {
 
   Widget _buildLine(int index, LyricLine line, Color baseColor) {
     final isActive = index == _activeIndex;
-    return GestureDetector(
-      key: _lineKeys[index],
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _seekToLine(line),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 200),
-          style: TextStyle(
-            fontSize: 20,
-            height: 1.4,
-            fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
-            color: baseColor.withValues(alpha: isActive ? 1 : 0.85),
+    return WholeLyricLines(
+      child: GestureDetector(
+        key: widget.immersive
+            ? ValueKey('immersive-lyric-$index')
+            : _lineKeys[index],
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _seekToLine(line),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 200),
+            style: TextStyle(
+              fontSize: 26,
+              height: 1.4,
+              fontWeight: isActive ? FontWeight.w800 : FontWeight.w500,
+              shadows: widget.immersive ? immersiveLyricShadows : null,
+              color: baseColor.withValues(alpha: isActive ? 1 : 0.85),
+            ),
+            textAlign: TextAlign.center,
+            child: Text(line.text.isEmpty ? '♪' : line.text),
           ),
-          textAlign: TextAlign.center,
-          child: Text(line.text.isEmpty ? '♪' : line.text),
         ),
+      ),
+    );
+  }
+
+  /// Lazy rows avoid repainting/rasterizing an entire shadowed lyrics sheet.
+  /// Cached extents allow an exact seek/center even when that row is unmounted.
+  Widget _buildImmersiveLines(
+    BuildContext context,
+    BoxConstraints constraints,
+    Color textColor,
+  ) {
+    final inherited = DefaultTextStyle.of(context).style;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final geometry = Object.hash(
+      constraints,
+      inherited,
+      scaler.scale(26),
+      direction,
+      widget.lyrics,
+    );
+    if (_geometryKey != geometry) {
+      _geometryKey = geometry;
+      _edgePadding = constraints.maxHeight * 0.4;
+      final heights = <double>[], offsets = <double>[];
+      var offset = 0.0;
+      final painter = TextPainter(textDirection: direction, textScaler: scaler);
+      for (final line in _lines) {
+        painter
+          ..text = TextSpan(
+            text: line.text.isEmpty ? '\u266a' : line.text,
+            style: inherited.merge(
+              const TextStyle(
+                fontSize: 26,
+                height: 1.4,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          )
+          ..layout(
+            maxWidth: (constraints.maxWidth - 40).clamp(1, double.infinity),
+          );
+        offsets.add(offset);
+        final height = painter.height.ceilToDouble() + 12;
+        heights.add(height);
+        offset += height;
+      }
+      painter.dispose();
+      _lineHeights = heights;
+      _lineOffsets = offsets;
+      _scheduleScrollToActive(animate: false);
+    }
+    return RepaintBoundary(
+      child: ListView.builder(
+        key: const ValueKey('immersive-lyrics-viewport'),
+        controller: _immersiveScroll,
+        padding: EdgeInsets.fromLTRB(20, _edgePadding, 20, _edgePadding),
+        physics: const BouncingScrollPhysics(),
+        // Edge visibility is evaluated in paint while rows move, not cached
+        // inside stationary row layers. The bounded viewport stays isolated.
+        addRepaintBoundaries: false,
+        scrollCacheExtent: ScrollCacheExtent.pixels(
+          constraints.maxHeight * 0.25,
+        ),
+        itemCount: _lines.length + 1,
+        itemExtentBuilder: (index, _) => index < _lineHeights.length
+            ? _lineHeights[index]
+            : 48 + scaler.scale(12),
+        itemBuilder: (_, index) => index < _lines.length
+            ? _buildLine(index, _lines[index], textColor)
+            : Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: Text(
+                  '\u00a9 ${widget.lyrics.source}',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: textColor.withValues(alpha: 0.5),
+                  ),
+                ),
+              ),
       ),
     );
   }

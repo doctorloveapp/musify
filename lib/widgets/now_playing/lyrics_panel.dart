@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/lyrics_manager.dart';
+import 'package:musify/widgets/now_playing/player_lyrics_appearance.dart';
 import 'package:musify/widgets/now_playing/synced_lyrics_view.dart';
+import 'package:musify/widgets/now_playing/whole_lyric_lines.dart';
 
 /// Mounted only on the back of the artwork. A Future belongs to one track/mode;
 /// FutureBuilder ignores late completions after track changes or dismissal.
@@ -13,9 +15,11 @@ class LyricsPanel extends StatefulWidget {
     required this.metadata,
     required this.synchronized,
     this.loader,
+    this.immersive = false,
   });
   final MediaItem metadata;
   final bool synchronized;
+  final bool immersive;
   final Future<Lyrics?> Function()? loader;
 
   @override
@@ -71,16 +75,68 @@ class _LyricsPanelState extends State<LyricsPanel> {
           return Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
-              child: Text(
-                context.l10n!.lyricsNotAvailable,
-                textAlign: TextAlign.center,
+              child: DecoratedBox(
+                key: const ValueKey('lyrics-unavailable-label'),
+                decoration: BoxDecoration(
+                  color: widget.immersive
+                      ? const Color(0xB3000000)
+                      : Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 16,
+                  ),
+                  child: Text(
+                    context.l10n!.lyricsNotAvailable,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 24,
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                      color: widget.immersive
+                          ? Colors.white
+                          : Theme.of(context).colorScheme.onSurface,
+                    ),
+                  ),
+                ),
               ),
             ),
           );
         }
         if (widget.synchronized && result.isSynced)
-          return SyncedLyricsView(lyrics: result);
+          return SyncedLyricsView(
+            lyrics: result,
+            immersive: widget.immersive,
+            trackKey: (widget.metadata.extras?['ytid'] ?? widget.metadata.id)
+                .toString(),
+          );
         final credit = result.source.isEmpty ? '' : '\n\n© ${result.source}';
+        if (widget.immersive) {
+          final lines = '${result.text}$credit'.split('\n');
+          return RepaintBoundary(
+            child: ListView.builder(
+              key: const ValueKey('immersive-static-lyrics'),
+              addRepaintBoundaries: false,
+              padding: const EdgeInsets.all(24),
+              itemCount: lines.length,
+              itemBuilder: (_, index) => WholeLyricLines(
+                child: Text(
+                  lines[index],
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 23.4,
+                    height: 1.6,
+                    fontWeight: FontWeight.w500,
+                    shadows: immersiveLyricShadows,
+                    color: Theme.of(context).colorScheme.onSecondaryContainer,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         return SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           physics: const BouncingScrollPhysics(),
@@ -88,9 +144,10 @@ class _LyricsPanelState extends State<LyricsPanel> {
             '${result.text}$credit',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 18,
+              fontSize: 23.4,
               height: 1.6,
               fontWeight: FontWeight.w500,
+              shadows: widget.immersive ? immersiveLyricShadows : null,
               color: Theme.of(context).colorScheme.onSecondaryContainer,
             ),
           ),

@@ -671,6 +671,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
       song,
       true,
       key: listItemKey('playlist_song', index, song),
+      useResolvedArtwork: true,
       onRemove: (isRemovable && !isSearching)
           ? () {
               if (removeSongFromPlaylist(

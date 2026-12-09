@@ -25,7 +25,7 @@ String createPlaylistCsv(Map playlist) {
   return '\ufeff${rows.map(_encodeRow).join('\r\n')}\r\n';
 }
 
-List<List<String>> parsePlaylistCsv(String input) {
+List<List<String>> parsePlaylistCsv(String input, {String delimiter = ','}) {
   final rows = <List<String>>[];
   var row = <String>[];
   var field = StringBuffer();
@@ -40,7 +40,7 @@ List<List<String>> parsePlaylistCsv(String input) {
       } else {
         quoted = !quoted;
       }
-    } else if (character == ',' && !quoted) {
+    } else if (character == delimiter && !quoted) {
       row.add(field.toString());
       field = StringBuffer();
     } else if ((character == '\n' || character == '\r') && !quoted) {

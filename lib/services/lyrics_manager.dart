@@ -127,6 +127,8 @@ class LyricsManager {
   }
 
   Future<Lyrics?> _search(List<TrackInfo> variants) async {
+    final exact = await _fetchFromLrclib(variants.first, exact: true);
+    if (exact != null) return exact;
     for (final variant in variants.take(2)) {
       final lrclib = await _fetchFromLrclib(variant);
       if (lrclib != null) return lrclib;
@@ -150,11 +152,18 @@ class LyricsManager {
 
   // ---------------------------------------------------------------- LRCLIB
 
-  Future<Lyrics?> _fetchFromLrclib(TrackInfo track) async {
+  Future<Lyrics?> _fetchFromLrclib(
+    TrackInfo track, {
+    bool exact = false,
+  }) async {
     try {
-      final uri = Uri.https('lrclib.net', '/api/search', {
+      final uri = Uri.https('lrclib.net', exact ? '/api/get' : '/api/search', {
         'track_name': track.title,
         'artist_name': track.artist,
+        if (exact && (track.album?.trim().isNotEmpty ?? false))
+          'album_name': track.album!.trim(),
+        if (exact && (track.duration?.inSeconds ?? 0) > 0)
+          'duration': track.duration!.inSeconds.toString(),
       });
       final response = await _get(uri, timeout: const Duration(seconds: 3));
       if (response.statusCode != 200) return null;
@@ -162,9 +171,9 @@ class LyricsManager {
       final data = jsonDecode(
         utf8.decode(response.bodyBytes, allowMalformed: true),
       );
-      if (data is! List) return null;
-
-      final best = selectBestLrclibMatch(data, track);
+      final records = data is List ? data : (data is Map ? [data] : null);
+      if (records == null) return null;
+      final best = selectBestLrclibMatch(records, track);
       if (best == null) return null;
 
       final syncedRaw = best['syncedLyrics'];
@@ -298,7 +307,8 @@ class LyricsManager {
 
   String _cacheKey(TrackInfo t) {
     final seconds = t.duration?.inSeconds ?? 0;
-    return '${foldDiacritics(t.artist)}|${foldDiacritics(t.title)}|$seconds';
+    return '${foldDiacritics(t.artist)}|${foldDiacritics(t.title)}|'
+        '${_recordingTags(t.originalTitle ?? t.title)}|${t.album}|$seconds';
   }
 
   _CacheEntry? _readCache(String key) {
@@ -337,20 +347,28 @@ Map<String, dynamic>? selectBestLrclibMatch(
   final wantTitle = foldDiacritics(cleanTitle(track.title));
   final wantArtist = foldDiacritics(cleanArtist(track.artist));
   final wantSeconds = track.duration?.inSeconds;
+  final wantVersion = _recordingTags(track.originalTitle ?? track.title);
 
   int textScore(String have, String want) {
     if (have.isEmpty || want.isEmpty) return 0;
     if (have == want) return 4;
-    if (have.contains(want) || want.contains(have)) return 2;
+    final shorter = have.length < want.length ? have : want;
+    final longer = have.length < want.length ? want : have;
+    if (shorter.length / longer.length >= 0.7 &&
+        RegExp('(^|\\s)${RegExp.escape(shorter)}(\\s|\$)').hasMatch(longer))
+      return 2;
     return 0;
   }
 
   Map<String, dynamic>? best;
   var bestScore = -1 << 30;
+  var bestDelta = double.infinity;
 
   for (final raw in results) {
     if (raw is! Map<String, dynamic>) continue;
     if (raw['instrumental'] == true) continue;
+    if (_recordingTags((raw['trackName'] ?? '').toString()) != wantVersion)
+      continue;
 
     final hasPlain =
         (raw['plainLyrics'] as String?)?.trim().isNotEmpty ?? false;
@@ -368,13 +386,13 @@ Map<String, dynamic>? selectBestLrclibMatch(
     );
 
     var durationScore = 0;
-    var durationClose = false;
+    var durationDelta = double.infinity;
     final seconds = raw['duration'];
     if (wantSeconds != null && seconds is num) {
       final diff = (seconds - wantSeconds).abs();
+      durationDelta = diff.toDouble();
       if (diff <= 2) {
         durationScore = 6;
-        durationClose = true;
       } else if (diff <= 5) {
         durationScore = 3;
       } else if (diff > 15) {
@@ -382,17 +400,54 @@ Map<String, dynamic>? selectBestLrclibMatch(
       }
     }
 
-    // Title must at least roughly match; artist may differ in spelling if the
-    // duration is an almost exact match.
+    // Duration cannot turn another artist or recording into a valid match.
     if (titleScore < 2) continue;
-    if (artistScore < 2 && !durationClose) continue;
+    if (artistScore < 2) continue;
 
     final score =
-        titleScore + artistScore + durationScore + (hasSynced ? 2 : 0);
-    if (score > bestScore) {
+        titleScore +
+        artistScore +
+        durationScore +
+        (hasSynced ? 2 : 0) +
+        (track.album != null &&
+                foldDiacritics(track.album!) ==
+                    foldDiacritics((raw['albumName'] ?? '').toString())
+            ? 2
+            : 0);
+    if (score > bestScore ||
+        (score == bestScore && durationDelta < bestDelta)) {
       bestScore = score;
+      bestDelta = durationDelta;
       best = raw;
     }
   }
   return best;
+}
+
+/// Recording markers, never inferred from duration (music videos have intros).
+String _recordingTags(String title) {
+  final text = foldDiacritics(title);
+  final markers = <String>{};
+  const groups = {
+    'live': 'live|concert|session',
+    'acoustic': 'acoustic|unplugged',
+    'piano': 'piano',
+    'remix': 'remix',
+    'cover': 'cover',
+    'instrumental': 'instrumental|karaoke',
+    'demo': 'demo',
+    'sped': 'sped up',
+    'slowed': 'slowed',
+    'nightcore': 'nightcore',
+  };
+  // Only qualifiers, not a title such as "Live Forever" or "Piano Man".
+  final qualifiers = RegExp(r'\([^)]*\)|\[[^\]]*\]|\s[-\u2013\u2014]\s.*$')
+      .allMatches(text)
+      .map((m) => m.group(0)!)
+      .join(' ');
+  for (final entry in groups.entries) {
+    if (RegExp('\\b(?:${entry.value})\\b').hasMatch(qualifiers))
+      markers.add(entry.key);
+  }
+  return (markers.toList()..sort()).join('|');
 }

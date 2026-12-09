@@ -22,6 +22,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:flutter/foundation.dart';
@@ -30,6 +31,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/artist_service.dart';
+import 'package:musify/services/catalog_radio_action.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
@@ -38,10 +40,13 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/song_album_service.dart';
 import 'package:musify/services/song_radio_action.dart';
 import 'package:musify/services/song_radio_service.dart';
+import 'package:musify/utilities/artwork_provider.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/utilities/formatter.dart';
+import 'package:musify/utilities/media_duration.dart';
 import 'package:musify/utilities/playlist_dialogs.dart';
 import 'package:musify/utilities/song_source.dart';
+import 'package:musify/widgets/cached_song_artwork.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
 import 'package:musify/widgets/overflow_menu_button.dart';
@@ -62,6 +67,7 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
   String? removeMenuLabel,
   bool showGoToArtist = false,
   bool showSongRadio = false,
+  bool showArtistRadio = false,
 }) {
   final l10n = context.l10n!;
   final addToQueueText = l10n.addToQueue;
@@ -96,6 +102,14 @@ List<PopupMenuEntry<String>> _buildSongMenuItems({
         value: 'start_song_radio',
         icon: Icons.radio_outlined,
         label: l10n.startSongRadio,
+        colorScheme: colorScheme,
+        wrapLabel: true,
+      ),
+    if (showArtistRadio)
+      buildPopupMenuItem<String>(
+        value: 'start_artist_radio',
+        icon: Icons.radio_outlined,
+        label: l10n.startArtistRadio,
         colorScheme: colorScheme,
         wrapLabel: true,
       ),
@@ -327,6 +341,7 @@ class SongMenuButton extends StatefulWidget {
     this.albumService,
     this.albumLoader,
     this.radioService,
+    this.onArtistRadio,
   });
   final Map song;
   final bool player, showQueueActions, isRecentSong;
@@ -338,6 +353,7 @@ class SongMenuButton extends StatefulWidget {
   final SongAlbumService? albumService;
   final Future<Map<String, dynamic>?> Function(String)? albumLoader;
   final SongRadioService? radioService;
+  final Future<void> Function(BuildContext, Map)? onArtistRadio;
   @override
   State<SongMenuButton> createState() => _SongMenuButtonState();
 }
@@ -381,6 +397,18 @@ class _SongMenuButtonState extends State<SongMenuButton> {
 
   Future<void> _select(String value) async {
     if (!mounted) return;
+    if (value == 'start_artist_radio') {
+      if (_openingRadio) return;
+      _openingRadio = true;
+      try {
+        await (widget.onArtistRadio ??
+            (context, song) =>
+                startArtistRadio(context, song: song))(context, widget.song);
+      } finally {
+        _openingRadio = false;
+      }
+      return;
+    }
     if (value == 'start_song_radio') {
       if (_openingRadio) return;
       _openingRadio = true;
@@ -459,6 +487,9 @@ class _SongMenuButtonState extends State<SongMenuButton> {
         songDownloadStatus: _download,
         showQueueActions: widget.showQueueActions,
         showSongRadio: canStartSongRadio(widget.song),
+        showArtistRadio:
+            canStartSongRadio(widget.song) &&
+            (widget.song['artist']?.toString().trim().isNotEmpty ?? false),
         isDeviceLocal: SongAlbumService.isLocalTrack(widget.song),
         isRecentSong: !widget.player && widget.isRecentSong,
         canRename: !widget.player && widget.onRename != null,
@@ -517,6 +548,7 @@ class SongBar extends StatefulWidget {
     this.playCount,
     this.barPadding,
     this.isActive = false,
+    this.useResolvedArtwork = false,
     super.key,
   });
 
@@ -536,6 +568,7 @@ class SongBar extends StatefulWidget {
   final VoidCallback? onRenamed;
   final EdgeInsetsGeometry? barPadding;
   final bool isActive;
+  final bool useResolvedArtwork;
   final int? rank;
 
   /// Play count to show next to the artist, e.g. `1.2B`. Presentation only,
@@ -557,8 +590,8 @@ class _SongBarState extends State<SongBar> {
   late final ValueNotifier<bool> _songDownloadStatus;
   late String _songTitle;
   late String _songArtist;
-  late final String? _artworkPath;
-  late final String _lowResImageUrl;
+  late String? _artworkPath;
+  late String _lowResImageUrl;
   late final String _ytid;
 
   @override
@@ -584,6 +617,7 @@ class _SongBarState extends State<SongBar> {
     // Initialize ValueNotifiers only once
     _songLikeStatus = ValueNotifier(isSongAlreadyLiked(_ytid));
     final isOffline = isSongAlreadyOffline(_ytid);
+    _artworkPath = _effectiveArtworkPath();
     _songOfflineStatus = ValueNotifier(isOffline);
     _songDownloadStatus = ValueNotifier(false);
     userLikedSongsList.addListener(_syncLikeStatus);
@@ -597,8 +631,26 @@ class _SongBarState extends State<SongBar> {
     }
   }
 
+  String? _effectiveArtworkPath() {
+    final own = _firstNonEmptyString([
+      widget.song['artworkPath'],
+      widget.song['artWorkPath'],
+    ]);
+    if (own != null && !own.startsWith('http')) return own;
+    if (isSongAlreadyOffline(_ytid)) {
+      return _firstNonEmptyString([
+        getOfflineSongByYtid(_ytid)['artworkPath'],
+        own,
+      ]);
+    }
+    return own;
+  }
+
   void _syncOfflineStatus() {
     final newStatus = isSongAlreadyOffline(_ytid);
+    final artwork = _effectiveArtworkPath();
+    if (_artworkPath != artwork && mounted)
+      setState(() => _artworkPath = artwork);
     if (_songOfflineStatus.value != newStatus) {
       _songOfflineStatus.value = newStatus;
     }
@@ -607,6 +659,14 @@ class _SongBarState extends State<SongBar> {
   @override
   void didUpdateWidget(SongBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _artworkPath = _effectiveArtworkPath();
+    _lowResImageUrl =
+        _firstNonEmptyString([
+          widget.song['lowResImage'],
+          widget.song['image'],
+          widget.song['highResImage'],
+        ]) ??
+        '';
 
     // Update cached title and artist if they changed
     final newTitle = widget.song['title'] ?? '';
@@ -684,7 +744,11 @@ class _SongBarState extends State<SongBar> {
               Expanded(
                 child: _SongInfo(
                   title: _songTitle,
-                  artist: _songArtist,
+                  artist:
+                      isDeviceLocalSong(widget.song) &&
+                          widget.song['missing'] == true
+                      ? '$_songArtist · ${context.l10n!.portableNeedsRelink}'
+                      : _songArtist,
                   plays: plays,
                   colorScheme: colorScheme,
                   isActive: widget.isActive,
@@ -721,6 +785,10 @@ class _SongBarState extends State<SongBar> {
   }
 
   void _handleSongTap() {
+    if (isDeviceLocalSong(widget.song) && widget.song['missing'] == true) {
+      showToast(context, context.l10n!.portableNeedsRelink);
+      return;
+    }
     if (widget.onPlay != null) {
       widget.onPlay!();
       return;
@@ -738,21 +806,54 @@ class _SongBarState extends State<SongBar> {
     final isDurationAvailable =
         widget.showMusicDuration && widget.song['duration'] != null;
 
+    Widget image(Uri? resolved) => _ArtworkDisplay(
+      lowResImageUrl: resolved?.toString() ?? _lowResImageUrl,
+      fallbackImageUrl: resolved == null ? null : _lowResImageUrl,
+      artworkPath: _artworkPath,
+      size: size,
+      isDurationAvailable: isDurationAvailable,
+      colorScheme: colorScheme,
+      offlineStatus: _songOfflineStatus,
+      likeStatus: _songLikeStatus,
+      duration: widget.song['duration'],
+    );
+
     return ValueListenableBuilder<bool>(
       valueListenable: _songDownloadStatus,
       builder: (context, isDownloading, _) => Stack(
         alignment: Alignment.center,
         children: [
-          _ArtworkDisplay(
-            lowResImageUrl: _lowResImageUrl,
-            artworkPath: _artworkPath,
-            size: size,
-            isDurationAvailable: isDurationAvailable,
-            colorScheme: colorScheme,
-            offlineStatus: _songOfflineStatus,
-            likeStatus: _songLikeStatus,
-            duration: widget.song['duration'],
-          ),
+          if (widget.useResolvedArtwork &&
+              !_songOfflineStatus.value &&
+              !(songIdentity(widget.song)?.startsWith('local:') ?? false) &&
+              !(_artworkPath != null && !_artworkPath!.startsWith('http')))
+            ValueListenableBuilder<bool>(
+              valueListenable: immersivePlayerEnabled,
+              builder: (_, enabled, __) => !enabled
+                  ? image(null)
+                  : CachedSongArtwork(
+                      metadata: MediaItem(
+                        id: _ytid,
+                        title: _songTitle,
+                        artist: _songArtist,
+                        album: widget.song['album']?.toString(),
+                        duration: readMediaDuration(widget.song['duration']),
+                        artUri: Uri.tryParse(
+                          widget.song['highResImage']?.toString() ??
+                              _lowResImageUrl,
+                        ),
+                        extras: {
+                          'ytid': _ytid,
+                          'albumId': widget.song['albumId'],
+                          'source': widget.song['source'],
+                          'isLive': widget.song['isLive'],
+                        },
+                      ),
+                      builder: (_, selected) => image(selected),
+                    ),
+            )
+          else
+            image(null),
           if (isDownloading)
             Positioned.fill(
               child: ClipRRect(
@@ -1002,9 +1103,11 @@ class _OnlineArtwork extends StatelessWidget {
     required this.duration,
     required this.isOffline,
     required this.isLiked,
+    this.fallbackImageUrl,
   });
 
   final String lowResImageUrl;
+  final String? fallbackImageUrl;
   final double size;
   final bool isDurationAvailable;
   final ColorScheme colorScheme;
@@ -1014,6 +1117,22 @@ class _OnlineArtwork extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (lowResImageUrl.isNotEmpty && !lowResImageUrl.startsWith('http')) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image(
+          image: ArtworkProvider.get(lowResImageUrl),
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => SizedBox(
+            width: size,
+            height: size,
+            child: const Icon(Icons.music_note),
+          ),
+        ),
+      );
+    }
     final isImageSmall = lowResImageUrl.contains('default.jpg');
 
     return SizedBox(
@@ -1082,7 +1201,16 @@ class _OnlineArtwork extends StatelessWidget {
               ),
             ),
             errorWidget: (context, url, error) =>
-                NullArtworkWidget(iconSize: 30, size: size),
+                fallbackImageUrl != null && fallbackImageUrl != lowResImageUrl
+                ? CachedNetworkImage(
+                    imageUrl: fallbackImageUrl!,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    errorWidget: (_, __, ___) =>
+                        NullArtworkWidget(iconSize: 30, size: size),
+                  )
+                : NullArtworkWidget(iconSize: 30, size: size),
           ),
           if (isDurationAvailable && !isOffline)
             Positioned(
@@ -1122,9 +1250,11 @@ class _ArtworkDisplay extends StatelessWidget {
     required this.offlineStatus,
     required this.likeStatus,
     required this.duration,
+    this.fallbackImageUrl,
   });
 
   final String lowResImageUrl;
+  final String? fallbackImageUrl;
   final String? artworkPath;
   final double size;
   final bool isDurationAvailable;
@@ -1151,6 +1281,7 @@ class _ArtworkDisplay extends StatelessWidget {
           builder: (_, isLiked, __) {
             return _OnlineArtwork(
               lowResImageUrl: lowResImageUrl,
+              fallbackImageUrl: fallbackImageUrl,
               size: size,
               isDurationAvailable: isDurationAvailable,
               colorScheme: colorScheme,

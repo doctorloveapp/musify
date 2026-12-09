@@ -22,12 +22,15 @@
 import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/full_player_state.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/services/settings_manager.dart';
+import 'package:musify/widgets/cached_song_artwork.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/marquee.dart';
 import 'package:musify/widgets/song_artwork.dart';
@@ -262,16 +265,46 @@ class _ArtworkWidget extends StatelessWidget {
               ),
             ],
           ),
-          child: SongArtworkWidget(
-            metadata: metadata,
-            size: MiniPlayer._artworkSize,
-            errorWidgetIconSize: 24,
-            borderRadius: MiniPlayer._artworkRadius,
+          child: ValueListenableBuilder<bool>(
+            valueListenable: immersivePlayerEnabled,
+            builder: (_, enabled, __) => !enabled
+                ? _originalArtwork()
+                : CachedSongArtwork(
+                    metadata: metadata,
+                    builder: (_, selected) => selected == null
+                        ? _originalArtwork()
+                        : CachedNetworkImage(
+                            imageUrl: selected.toString(),
+                            width: MiniPlayer._artworkSize,
+                            height: MiniPlayer._artworkSize,
+                            memCacheWidth: 160,
+                            imageBuilder: (_, image) => ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                MiniPlayer._artworkRadius,
+                              ),
+                              child: Image(
+                                image: image,
+                                width: MiniPlayer._artworkSize,
+                                height: MiniPlayer._artworkSize,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            placeholder: (_, __) => _originalArtwork(),
+                            errorWidget: (_, __, ___) => _originalArtwork(),
+                          ),
+                  ),
           ),
         ),
       ),
     );
   }
+
+  Widget _originalArtwork() => SongArtworkWidget(
+    metadata: metadata,
+    size: MiniPlayer._artworkSize,
+    errorWidgetIconSize: 24,
+    borderRadius: MiniPlayer._artworkRadius,
+  );
 }
 
 class _MetadataWidget extends StatelessWidget {

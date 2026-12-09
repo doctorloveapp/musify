@@ -66,6 +66,11 @@ class LocalAudioImportPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
+          OutlinedButton.icon(
+            onPressed: () => context.push('/settings/local-music/relink'),
+            icon: const Icon(Icons.link),
+            label: Text(context.l10n!.portableLocalTools),
+          ),
           FilledButton.icon(
             onPressed: () => _openScan(context, 'all'),
             icon: const Icon(FluentIcons.music_note_2_24_regular),

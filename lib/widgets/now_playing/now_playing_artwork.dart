@@ -36,10 +36,14 @@ class NowPlayingArtwork extends StatelessWidget {
     required this.dimension,
     required this.metadata,
     required this.lyricsController,
+    this.immersive = false,
+    this.onLyricsVisibilityChanged,
   });
   final double dimension;
   final MediaItem metadata;
   final FlipCardController lyricsController;
+  final bool immersive;
+  final ValueChanged<bool>? onLyricsVisibilityChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -48,43 +52,80 @@ class NowPlayingArtwork extends StatelessWidget {
     const borderRadius = 25.0;
 
     return FlipCard(
+      animationDuration: Duration(milliseconds: immersive ? 200 : 800),
       rotateSide: RotateSide.right,
       onTapFlipping: !offlineMode.value && metadata.extras?['isLive'] != true,
       controller: lyricsController,
-      frontWidget: PlayerArtworkFrame(
-        child: Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: SongArtworkWidget(
-                metadata: metadata,
-                size: contentSize,
-                errorWidgetIconSize: contentSize / 6,
-                borderRadius: borderRadius,
+      onFlipChanged: onLyricsVisibilityChanged,
+      frontWidget: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (immersive)
+            const Positioned.fill(child: ColoredBox(color: Colors.transparent)),
+          if (!immersive)
+            PlayerArtworkFrame(
+              child: Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(borderRadius),
+                    child: SongArtworkWidget(
+                      metadata: metadata,
+                      size: contentSize,
+                      errorWidgetIconSize: contentSize / 6,
+                      borderRadius: borderRadius,
+                    ),
+                  ),
+                ],
               ),
             ),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: _AudioQualityBadge(metadata: metadata),
-            ),
-          ],
-        ),
+          Positioned(
+            right: 17,
+            bottom: 17,
+            child: _AudioQualityBadge(metadata: metadata),
+          ),
+        ],
       ),
-      backWidget: PlayerArtworkFrame(
-        child: Container(
-          width: contentSize,
-          height: contentSize,
-          decoration: BoxDecoration(
-            color: colorScheme.secondaryContainer.withValues(alpha: 0.72),
-            borderRadius: BorderRadius.circular(borderRadius),
+      backWidget: Stack(
+        fit: StackFit.expand,
+        children: [
+          // The legacy frame is decoration only. Immersive lyrics are drawn
+          // directly over the page's full-screen blurred artwork instead.
+          if (!immersive)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: PlayerArtworkFrame(
+                  child: ColoredBox(
+                    color: colorScheme.secondaryContainer.withValues(
+                      alpha: 0.72,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(7),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(borderRadius),
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  colorScheme: colorScheme.copyWith(
+                    onSecondaryContainer: immersive
+                        ? Colors.white
+                        : colorScheme.onSecondaryContainer,
+                  ),
+                ),
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: syncedLyricsEnabled,
+                  builder: (_, enabled, __) => LyricsPanel(
+                    metadata: metadata,
+                    synchronized: enabled,
+                    immersive: immersive,
+                  ),
+                ),
+              ),
+            ),
           ),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: syncedLyricsEnabled,
-            builder: (_, enabled, __) =>
-                LyricsPanel(metadata: metadata, synchronized: enabled),
-          ),
-        ),
+        ],
       ),
     );
   }

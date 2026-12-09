@@ -24,10 +24,12 @@ import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
+import 'package:musify/services/settings_manager.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/widgets/flip_card.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/now_playing/bottom_actions_row.dart';
+import 'package:musify/widgets/now_playing/immersive_player.dart';
 import 'package:musify/widgets/now_playing/now_playing_artwork.dart';
 import 'package:musify/widgets/now_playing/now_playing_controls.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
@@ -44,64 +46,104 @@ class NowPlayingPage extends StatefulWidget {
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
   final _lyricsController = FlipCardController();
+  final _lyricsVisible = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _lyricsVisible.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final large = size.width > 900 && size.height > 600;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: SafeArea(
-        child: Column(
+    return ValueListenableBuilder<bool>(
+      valueListenable: immersivePlayerEnabled,
+      builder: (context, immersive, _) => Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          fit: StackFit.expand,
           children: [
-            _buildHeader(context),
-            Expanded(
-              child: StreamBuilder<MediaItem?>(
+            if (immersive)
+              StreamBuilder<MediaItem?>(
                 initialData: audioHandler.mediaItem.valueOrNull,
                 stream: audioHandler.mediaItem,
                 builder: (context, snapshot) {
                   final metadata = snapshot.data;
-                  if (metadata == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  final content = PlayerContentLayout(
-                    live: metadata.extras?['isLive'] == true,
-                    wave: PlayerWave(
-                      playback: audioHandler.playbackState,
-                      initialState: audioHandler.playbackState.value,
-                    ),
-                    artworkBuilder: (side) => NowPlayingArtwork(
-                      dimension: side,
+                  if (metadata == null) return const SizedBox.shrink();
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: _lyricsVisible,
+                    builder: (_, visible, __) => ImmersivePlayerBackdrop(
                       metadata: metadata,
-                      lyricsController: _lyricsController,
+                      lyrics: visible,
                     ),
-                    controls: NowPlayingControls(metadata: metadata),
-                    actions: BottomActionsRow(
-                      metadata: metadata,
-                      iconSize: 22,
-                      isLargeScreen: large,
-                      lyricsController: _lyricsController,
-                    ),
-                  );
-                  if (!large) return content;
-                  return Row(
-                    children: [
-                      Expanded(flex: 5, child: content),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        flex: 4,
-                        child: Padding(
-                          padding: EdgeInsets.fromLTRB(0, 8, 24, 20),
-                          child: LiquidGlassSurface(
-                            showShadow: false,
-                            padding: EdgeInsets.all(12),
-                            child: QueueWidget(),
-                          ),
-                        ),
-                      ),
-                    ],
                   );
                 },
+              ),
+            SafeArea(
+              key: const ValueKey('player-session-content'),
+              child: Column(
+                children: [
+                  _buildHeader(context),
+                  Expanded(
+                    child: StreamBuilder<MediaItem?>(
+                      initialData: audioHandler.mediaItem.valueOrNull,
+                      stream: audioHandler.mediaItem,
+                      builder: (context, snapshot) {
+                        final metadata = snapshot.data;
+                        if (metadata == null) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+                        final content = PlayerContentLayout(
+                          live: metadata.extras?['isLive'] == true,
+                          wave: PlayerWave(
+                            playback: audioHandler.playbackState,
+                            initialState: audioHandler.playbackState.value,
+                          ),
+                          artworkBuilder: (side) => NowPlayingArtwork(
+                            dimension: side,
+                            immersive: immersive,
+                            onLyricsVisibilityChanged: (visible) =>
+                                _lyricsVisible.value = visible,
+                            metadata: metadata,
+                            lyricsController: _lyricsController,
+                          ),
+                          controls: NowPlayingControls(
+                            metadata: metadata,
+                            immersive: immersive,
+                          ),
+                          actions: BottomActionsRow(
+                            metadata: metadata,
+                            iconSize: 22,
+                            isLargeScreen: large,
+                            lyricsController: _lyricsController,
+                          ),
+                        );
+                        if (!large) return content;
+                        return Row(
+                          children: [
+                            Expanded(flex: 5, child: content),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              flex: 4,
+                              child: Padding(
+                                padding: EdgeInsets.fromLTRB(0, 8, 24, 20),
+                                child: LiquidGlassSurface(
+                                  showShadow: false,
+                                  padding: EdgeInsets.all(12),
+                                  child: QueueWidget(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

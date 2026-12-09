@@ -26,6 +26,7 @@ class TrackInfo {
     required this.artist,
     this.album,
     this.duration,
+    this.originalTitle,
   });
 
   final String title;
@@ -33,11 +34,15 @@ class TrackInfo {
   final String? album;
   final Duration? duration;
 
+  /// Preserve recording qualifiers when search queries remove decorations.
+  final String? originalTitle;
+
   TrackInfo copyWith({String? title, String? artist}) => TrackInfo(
     title: title ?? this.title,
     artist: artist ?? this.artist,
     album: album,
     duration: duration,
+    originalTitle: originalTitle ?? this.title,
   );
 }
 

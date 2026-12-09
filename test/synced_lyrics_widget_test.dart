@@ -27,6 +27,32 @@ Widget app(Widget child, {Brightness brightness = Brightness.dark}) =>
     );
 
 void main() {
+  testWidgets('missing lyrics have a large readable local contrast label', (
+    tester,
+  ) async {
+    for (final brightness in Brightness.values) {
+      await tester.pumpWidget(
+        app(
+          LyricsPanel(
+            metadata: const MediaItem(id: 'missing', title: 'Missing'),
+            synchronized: true,
+            immersive: true,
+            loader: () async => null,
+          ),
+          brightness: brightness,
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = tester.widget<Text>(find.text('Testi non disponibili'));
+      expect(label.style!.fontSize, 24);
+      expect(label.style!.color, Colors.white);
+      final box = tester.widget<DecoratedBox>(
+        find.byKey(const ValueKey('lyrics-unavailable-label')),
+      );
+      expect((box.decoration as BoxDecoration).color, const Color(0xB3000000));
+      expect(tester.takeException(), isNull);
+    }
+  });
   const lyrics = Lyrics(
     source: 'test',
     synced: [
@@ -35,7 +61,116 @@ void main() {
     ],
   );
 
+  testWidgets(
+    'manual timing survives closing lyrics but is isolated per track and timeline',
+    (tester) async {
+      Duration? sought;
+      Widget view(String id, {Lyrics value = lyrics}) => app(
+        SyncedLyricsView(
+          lyrics: value,
+          trackKey: id,
+          positionStream: const Stream<PositionData>.empty(),
+          initialPosition: const Duration(seconds: 6),
+          onSeek: (d) async {
+            sought = d;
+          },
+        ),
+      );
+      await tester.pumpWidget(view('offset-A'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Anticipa il testo'));
+      await tester.pumpAndSettle();
+      expect(find.text('+0.5s'), findsOneWidget);
+      expect(sought, isNull); // A timing adjustment must never move audio.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(view('offset-A'));
+      await tester.pumpAndSettle();
+      expect(find.text('+0.5s'), findsOneWidget);
+      await tester.tap(find.text('Second line'));
+      await tester.pumpAndSettle();
+      expect(sought, const Duration(milliseconds: 5500));
+      await tester.pumpWidget(view('offset-B'));
+      await tester.pumpAndSettle();
+      expect(find.text('0.0s'), findsOneWidget);
+      await tester.pumpWidget(
+        view(
+          'offset-A',
+          value: const Lyrics(
+            source: 'different',
+            synced: [LyricLine(Duration(seconds: 10), 'Different timeline')],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('0.0s'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
   for (final brightness in Brightness.values) {
+    testWidgets(
+      'immersive lyrics render only nearby rows and follow distant seek in $brightness',
+      (tester) async {
+        final positions = StreamController<PositionData>.broadcast();
+        Duration? sought;
+        final long = Lyrics(
+          source: 'test',
+          synced: List.generate(
+            1000,
+            (i) => LyricLine(Duration(seconds: i * 5), 'Verse $i'),
+          ),
+        );
+        await tester.pumpWidget(
+          app(
+            SyncedLyricsView(
+              lyrics: long,
+              immersive: true,
+              trackKey: 'long-${brightness.name}',
+              positionStream: positions.stream,
+              initialPosition: Duration.zero,
+              onSeek: (d) async {
+                sought = d;
+              },
+            ),
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Verse 0'), findsOneWidget);
+        expect(find.text('Verse 999'), findsNothing);
+        expect(
+          find.byType(AnimatedDefaultTextStyle).evaluate().length,
+          lessThan(30),
+        );
+        positions.add(
+          PositionData(
+            const Duration(seconds: 4000),
+            Duration.zero,
+            const Duration(seconds: 5000),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Verse 800'), findsOneWidget);
+        final style = tester
+            .widget<AnimatedDefaultTextStyle>(
+              find
+                  .ancestor(
+                    of: find.text('Verse 800'),
+                    matching: find.byType(AnimatedDefaultTextStyle),
+                  )
+                  .first,
+            )
+            .style;
+        expect(style.fontWeight, FontWeight.w800);
+        expect(sought, isNull);
+        await tester.tap(find.text('Verse 800'));
+        expect(sought, const Duration(seconds: 4000));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        await positions.close();
+      },
+    );
+
     testWidgets(
       'synced view follows position and explicit seek in $brightness',
       (tester) async {
@@ -56,6 +191,20 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('First line'), findsOneWidget);
+        expect(
+          tester
+              .widget<AnimatedDefaultTextStyle>(
+                find
+                    .ancestor(
+                      of: find.text('First line'),
+                      matching: find.byType(AnimatedDefaultTextStyle),
+                    )
+                    .first,
+              )
+              .style
+              .fontSize,
+          26,
+        );
         expect(sought, isNull);
         positions.add(
           PositionData(
@@ -91,6 +240,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Static text'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.textContaining('Static text')).style!.fontSize,
+      23.4,
+    );
     expect(find.byType(SyncedLyricsView), findsNothing);
   });
 

@@ -20,7 +20,7 @@
  */
 
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
@@ -29,6 +29,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/hive_restore.dart';
+import 'package:musify/services/portable_backup.dart';
+import 'package:musify/widgets/backup_choice.dart';
 
 // Cache durations for different types of data
 const Duration songCacheDuration = Duration(hours: 1, minutes: 30);
@@ -262,49 +264,41 @@ Future<Box> _openBox(String category) async {
 Future<({String message, bool success})> backupData(
   BuildContext context,
 ) async {
-  final boxNames = ['user', 'settings'];
-
   try {
-    for (final boxName in boxNames) {
-      final box = await _openBox(boxName);
-
-      if (box.path == null) {
-        logger.log('Box path is null for $boxName');
-        continue;
-      }
-
-      // Compact the box before copying
-      try {
-        await box.compact();
-      } catch (e, stackTrace) {
-        logger.log(
-          'Failed to compact box $boxName',
-          error: e,
-          stackTrace: stackTrace,
-        );
-      }
-
-      final sourceFile = File(box.path!);
-      if (await sourceFile.exists()) {
-        final bytes = await sourceFile.readAsBytes();
-        final savedPath = await FilePicker.saveFile(
-          fileName: '$boxName.hive',
-          type: FileType.custom,
-          allowedExtensions: ['hive'],
-          bytes: Uint8List.fromList(bytes),
-        );
-        if (savedPath == null) {
-          return (message: '${context.l10n!.chooseBackupDir}!', success: false);
-        }
-      } else {
-        throw StateError('Source file does not exist for $boxName');
-      }
+    final complete = await chooseCompleteBackup(context);
+    if (complete == null)
+      return (message: context.l10n!.cancel, success: false);
+    final backup = PortableBackup.capture();
+    if (complete) {
+      final saved = await FilePicker.saveFile(
+        fileName: 'musify-backup.json',
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+        bytes: Uint8List.fromList(
+          utf8.encode((await backup.withArtwork()).encode()),
+        ),
+      );
+      return (
+        message: saved == null
+            ? context.l10n!.cancel
+            : context.l10n!.backedupSuccess,
+        success: saved != null,
+      );
     }
-
-    return (message: '${context.l10n!.backedupSuccess}!', success: true);
-  } catch (e, stackTrace) {
-    logger.log('Backup error', error: e, stackTrace: stackTrace);
-    return (message: '${context.l10n!.backupError}: $e', success: false);
+    final files = await backup.compatibleHive();
+    for (final entry in files.entries) {
+      final saved = await FilePicker.saveFile(
+        fileName: '${entry.key}.hive',
+        type: FileType.custom,
+        allowedExtensions: ['hive'],
+        bytes: entry.value,
+      );
+      if (saved == null) return (message: context.l10n!.cancel, success: false);
+    }
+    return (message: context.l10n!.backedupSuccess, success: true);
+  } catch (error, stackTrace) {
+    logger.log('Backup error', error: error, stackTrace: stackTrace);
+    return (message: context.l10n!.backupError, success: false);
   }
 }
 
@@ -312,42 +306,100 @@ Future<({String message, bool success})> restoreData(
   BuildContext context,
 ) async {
   final boxNames = ['user', 'settings'];
-  final result = await FilePicker.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: ['hive'],
-  );
-
-  if (result.isEmpty) {
-    return (message: '${context.l10n!.chooseBackupFiles}!', success: false);
-  }
-
-  final selectedFiles = <String, PlatformFile>{};
-  for (final boxName in boxNames) {
-    final backupFile = result
-        .where(
-          (file) =>
-              file.name == '$boxName.hive' ||
-              file.name.startsWith('${boxName}_'),
-        )
-        .firstOrNull;
-    if (backupFile == null) {
-      return (
-        message: '${context.l10n!.chooseBackupFiles} ($boxName.hive)!',
-        success: false,
-      );
-    }
-    selectedFiles[boxName] = backupFile;
-  }
-
   try {
-    final backups = <String, Uint8List>{};
-    for (final name in boxNames) {
-      backups[name] = await selectedFiles[name]!.readAsBytes();
+    final complete = await chooseCompleteBackup(context, restoring: true);
+    if (!context.mounted) return (message: '', success: false);
+    if (complete == null)
+      return (message: context.l10n!.cancel, success: false);
+    final List<PlatformFile> result;
+    if (complete) {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['json'],
+      );
+      result = [if (file != null) file];
+    } else {
+      // Multiple documents in one pass, without MIME filtering: Android does
+      // not register Hive's type and must still allow selecting both files.
+      result = await FilePicker.pickFiles();
     }
-    await restoreHiveBackups(backups);
-    return (message: '${context.l10n!.restoredSuccess}!', success: true);
+    if (!context.mounted) return (message: '', success: false);
+    if (result.isEmpty) return (message: context.l10n!.cancel, success: false);
+    PortableBackup backup;
+    if (complete) {
+      backup = PortableBackup.decode(
+        utf8.decode(await result.single.readAsBytes()),
+      );
+    } else {
+      final files = {
+        for (final name in boxNames)
+          name: result
+              .where(
+                (f) =>
+                    f.name == '$name.hive' ||
+                    (f.name.startsWith('${name}_') &&
+                        f.name.toLowerCase().endsWith('.hive')),
+              )
+              .toList(),
+      };
+      final missing = [
+        for (final name in boxNames)
+          if (files[name]!.length != 1) '$name.hive',
+      ];
+      if (missing.isNotEmpty || result.length != 2) {
+        return (
+          message: context.l10n!.backupMissingHiveFiles(
+            (missing.isEmpty ? ['user.hive', 'settings.hive'] : missing).join(
+              ', ',
+            ),
+          ),
+          success: false,
+        );
+      }
+      final sections = <String, Map<String, dynamic>>{};
+      for (final name in boxNames) {
+        final file = files[name]!.single;
+        sections[name] = await readHiveBackup(await file.readAsBytes());
+      }
+      backup = PortableBackup({
+        'user': {
+          for (final e in sections['user']!.entries)
+            if (backupUserKeys.contains(e.key)) e.key: e.value,
+        },
+        'settings': {
+          for (final e in sections['settings']!.entries)
+            if (backupSettingKeys.contains(e.key)) e.key: e.value,
+        },
+      })..validate();
+    }
+    if (!context.mounted) return (message: '', success: false);
+    final before = PortableBackup.capture();
+    final beforeFingerprint = before.fingerprint;
+    final selected = await previewBackup(context, backup, before);
+    if (selected == null)
+      return (message: context.l10n!.cancel, success: false);
+    final current = PortableBackup.capture();
+    if (beforeFingerprint != current.fingerprint) {
+      throw StateError('Library changed during preview');
+    }
+    final merged = backup.mergeInto(
+      current,
+      selected.fields,
+      replace: selected.replace,
+    );
+    final expectedFingerprint = current.fingerprint;
+    await merged.apply(
+      stillCurrent: () =>
+          expectedFingerprint == PortableBackup.capture().fingerprint,
+    );
+    return (message: context.l10n!.restoredSuccess, success: true);
   } catch (error, stackTrace) {
     logger.log('Restore error', error: error, stackTrace: stackTrace);
-    return (message: context.l10n!.restoreError, success: false);
+    return (
+      message: error is BackupLocalConflict
+          ? context.l10n!.backupLocalConflict
+          : context.l10n!.restoreError,
+      success: false,
+    );
   }
 }

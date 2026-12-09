@@ -60,8 +60,9 @@ class SongRadioPage extends StatelessWidget {
 }
 
 class SongRadioHeader extends StatelessWidget {
-  const SongRadioHeader({super.key, required this.session});
+  const SongRadioHeader({super.key, required this.session, this.title});
   final SongRadioSession session;
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -90,9 +91,10 @@ class SongRadioHeader extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: Text(
-                    context.l10n!.songRadioTitle(
-                      session.seed['title']?.toString() ?? '',
-                    ),
+                    title ??
+                        context.l10n!.songRadioTitle(
+                          session.seed['title']?.toString() ?? '',
+                        ),
                     key: const ValueKey('song-radio-title'),
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,

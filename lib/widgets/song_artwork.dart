@@ -19,13 +19,10 @@
  *     please visit: https://github.com/gokadzev/Musify
  */
 
-import 'dart:io';
-
 import 'package:audio_service/audio_service.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/widgets/fallback_track_artwork.dart';
 import 'package:musify/widgets/no_artwork_cube.dart';
-import 'package:musify/widgets/spinner.dart';
 
 class SongArtworkWidget extends StatelessWidget {
   const SongArtworkWidget({
@@ -42,29 +39,18 @@ class SongArtworkWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return metadata.artUri?.scheme == 'file'
-        ? SizedBox(
-            width: size,
-            height: size,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: Image.file(
-                File(metadata.extras?['artWorkPath']),
-                fit: BoxFit.cover,
-              ),
-            ),
-          )
-        : CachedNetworkImage(
-            width: size,
-            height: size,
-            imageUrl: metadata.artUri.toString(),
-            imageBuilder: (context, imageProvider) => ClipRRect(
-              borderRadius: BorderRadius.circular(borderRadius),
-              child: Image(image: imageProvider, fit: BoxFit.cover),
-            ),
-            placeholder: (context, url) => const Spinner(),
-            errorWidget: (context, url, error) =>
-                NullArtworkWidget(iconSize: errorWidgetIconSize, size: size),
-          );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: FallbackTrackArtwork(
+        metadata: metadata,
+        width: size,
+        height: size,
+        side: (size * MediaQuery.devicePixelRatioOf(context)).ceil().clamp(
+          64,
+          960,
+        ),
+        fallback: NullArtworkWidget(iconSize: errorWidgetIconSize, size: size),
+      ),
+    );
   }
 }

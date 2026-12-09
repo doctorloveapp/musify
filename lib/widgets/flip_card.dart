@@ -41,6 +41,7 @@ class FlipCard extends StatefulWidget {
     required this.controller,
     required this.rotateSide,
     this.onTapFlipping = false,
+    this.onFlipChanged,
     this.animationDuration = const Duration(milliseconds: 800),
   });
 
@@ -48,6 +49,7 @@ class FlipCard extends StatefulWidget {
   final Widget backWidget;
   final FlipCardController controller;
   final bool onTapFlipping;
+  final ValueChanged<bool>? onFlipChanged;
   final RotateSide rotateSide;
   final Duration animationDuration;
 
@@ -98,6 +100,7 @@ class _FlipCardState extends State<FlipCard>
     if (_animationController.isAnimating) return;
     _startAngle = _targetAngle;
     _targetAngle = _targetAngle == 0 ? math.pi : 0;
+    widget.onFlipChanged?.call(_targetAngle != 0);
     await _animationController.forward(from: 0);
   }
 

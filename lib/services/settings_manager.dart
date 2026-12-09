@@ -29,6 +29,15 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 // Preferences
 
+final immersivePlayerEnabled = ValueNotifier<bool>(
+  Hive.box('settings').get('immersivePlayerEnabled', defaultValue: true),
+);
+
+Future<void> setImmersivePlayerEnabled(bool enabled) async {
+  await Hive.box('settings').put('immersivePlayerEnabled', enabled);
+  immersivePlayerEnabled.value = enabled;
+}
+
 final playerWaveEnabled = ValueNotifier<bool>(
   Hive.box('settings').get('playerWaveEnabled', defaultValue: true),
 );
@@ -156,6 +165,30 @@ Color primaryColorSetting = Color(
   Hive.box('settings').get('accentColor', defaultValue: 0xff91cef4),
 );
 
+/// Black is an explicit AMOLED preset; ordinary colors retain the user's theme.
+Future<void> setAccentColor(Color color) async {
+  final black = color == Colors.black;
+  final leavingBlack =
+      primaryColorSetting == Colors.black && !useSystemColor.value;
+  await Hive.box('settings').putAll({
+    'accentColor': color.toARGB32(),
+    'useSystemColor': false,
+    if (black) ...{
+      'themeIndex': ThemeMode.dark.index,
+      'usePureBlackColor': true,
+    },
+    if (!black && leavingBlack) 'usePureBlackColor': false,
+  });
+  primaryColorSetting = color;
+  useSystemColor.value = false;
+  if (black) {
+    themeModeSetting = ThemeMode.dark.index;
+    usePureBlackColor.value = true;
+  } else if (leavingBlack) {
+    usePureBlackColor.value = false;
+  }
+}
+
 final shuffleNotifier = ValueNotifier<bool>(
   Hive.box('settings').get('shuffleEnabled', defaultValue: false),
 );
@@ -175,6 +208,11 @@ final announcementURL = ValueNotifier<String?>(null);
 
 void reloadSettingsFromStorage() {
   final settings = Hive.box('settings');
+
+  immersivePlayerEnabled.value = settings.get(
+    'immersivePlayerEnabled',
+    defaultValue: true,
+  );
 
   playerWaveEnabled.value = settings.get(
     'playerWaveEnabled',

@@ -28,10 +28,12 @@ import 'package:musify/screens/about_page.dart';
 import 'package:musify/screens/android_auto_help_page.dart';
 import 'package:musify/screens/artist_page.dart';
 import 'package:musify/screens/bottom_navigation_page.dart';
+import 'package:musify/screens/catalog_radio_page.dart';
 import 'package:musify/screens/equalizer_page.dart';
 import 'package:musify/screens/home_page.dart';
 import 'package:musify/screens/import_spotify_playlist_page.dart';
 import 'package:musify/screens/library_page.dart';
+import 'package:musify/screens/library_portability_page.dart';
 import 'package:musify/screens/local_audio_import_page.dart';
 import 'package:musify/screens/local_audio_scan_page.dart';
 import 'package:musify/screens/playlist_folder_page.dart';
@@ -316,6 +318,13 @@ class NavigationManager {
                 ),
                 routes: [
                   GoRoute(
+                    path: 'relink',
+                    pageBuilder: (context, state) => _pushPage(
+                      child: const LibraryPortabilityPage(),
+                      state: state,
+                    ),
+                  ),
+                  GoRoute(
                     path: 'imported',
                     pageBuilder: (context, state) => _pushPage(
                       child: const UserSongsPage(page: 'local'),
@@ -388,11 +397,13 @@ class NavigationManager {
   GoRoute _songRadioRoute() => GoRoute(
     path: 'songRadio/:seedId',
     pageBuilder: (context, state) => _pushPage(
-      child: SongRadioPage(
-        session: state.extra is SongRadioSession
-            ? state.extra as SongRadioSession
-            : null,
-      ),
+      child: state.extra is CatalogRadioView
+          ? CatalogRadioPage(view: state.extra! as CatalogRadioView)
+          : SongRadioPage(
+              session: state.extra is SongRadioSession
+                  ? state.extra as SongRadioSession
+                  : null,
+            ),
       state: state,
     ),
   );

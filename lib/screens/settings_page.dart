@@ -21,7 +21,6 @@
 
 import 'dart:async';
 
-import 'package:audio_service/audio_service.dart';
 import 'package:fluentui_system_icons/fluentui_system_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -32,6 +31,7 @@ import 'package:musify/screens/search_page.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
+import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/playlist_download_service.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/router_service.dart';
@@ -48,6 +48,7 @@ import 'package:musify/widgets/confirmation_dialog.dart';
 import 'package:musify/widgets/custom_bar.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
+import 'package:musify/widgets/now_playing/immersive_player.dart';
 import 'package:musify/widgets/now_playing/player_wave_setting.dart';
 import 'package:musify/widgets/section_header.dart';
 
@@ -176,6 +177,7 @@ class SettingsPage extends StatelessWidget {
           FluentIcons.data_histogram_24_regular,
           onTap: () => context.push('/settings/equalizer'),
         ),
+        const ImmersivePlayerSetting(),
         const PlayerWaveSetting(),
         ValueListenableBuilder<bool>(
           valueListenable: skipUnplayableSongs,
@@ -461,7 +463,7 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         CustomBar(
-          context.l10n!.importSpotifyPlaylist,
+          context.l10n!.portableImportTitle,
           FluentIcons.arrow_upload_24_regular,
           onTap: () => context.push('/settings/import-spotify-playlist'),
         ),
@@ -477,17 +479,14 @@ class SettingsPage extends StatelessWidget {
             try {
               final result = await restoreData(context);
               if (result.success) {
+                await localAudioService.refreshMetadata();
                 reloadSettingsFromStorage();
                 reloadSongLibraryStateFromStorage();
                 reloadPlaylistLibraryStateFromStorage();
                 reloadSearchHistoryFromStorage();
                 listeningStatsService.reload();
-                await audioHandler.setShuffleMode(
-                  shuffleNotifier.value
-                      ? AudioServiceShuffleMode.all
-                      : AudioServiceShuffleMode.none,
-                );
-                await audioHandler.setRepeatMode(repeatNotifier.value);
+                // Restored preferences persist for the next session. Do not
+                // reshuffle or otherwise alter the queue already playing.
                 themeMode = getThemeMode(themeModeSetting);
                 brightness = getBrightnessFromThemeMode(themeMode);
                 if (context.mounted) {
@@ -623,38 +622,53 @@ class SettingsPage extends StatelessWidget {
             final isSelected = color == primaryColorSetting;
 
             return GestureDetector(
-              onTap: () {
-                addOrUpdateData<int>(
-                  'settings',
-                  'accentColor',
-                  color.toARGB32(),
-                );
-                Musify.updateAppState(
+              key: ValueKey('accent-color-${color.toARGB32()}'),
+              onTap: () async {
+                await setAccentColor(color);
+                if (!context.mounted) return;
+                await Musify.updateAppState(
                   context,
                   newAccentColor: color,
+                  newThemeMode: color == Colors.black ? ThemeMode.dark : null,
                   useSystemColor: false,
                 );
+                if (!context.mounted) return;
                 showToast(context, context.l10n!.accentChangeMsg);
                 Navigator.pop(context);
               },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: isSelected
-                      ? Border.all(color: colorScheme.onSurface, width: 3)
+              child: Semantics(
+                label: color == Colors.black
+                    ? context.l10n!.pureBlackTheme
+                    : null,
+                button: true,
+                selected: isSelected,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: isSelected
+                        ? Border.all(color: colorScheme.onSurface, width: 3)
+                        : color == Colors.black
+                        ? Border.all(color: colorScheme.outline, width: 1.5)
+                        : null,
+                  ),
+                  child: isSelected
+                      ? Icon(
+                          FluentIcons.checkmark_20_filled,
+                          color: color.computeLuminance() > 0.5
+                              ? Colors.black
+                              : Colors.white,
+                          size: 24,
+                        )
+                      : color == Colors.black
+                      ? const Icon(
+                          Icons.dark_mode_outlined,
+                          color: Colors.white,
+                          size: 22,
+                        )
                       : null,
                 ),
-                child: isSelected
-                    ? Icon(
-                        FluentIcons.checkmark_20_filled,
-                        color: color.computeLuminance() > 0.5
-                            ? Colors.black
-                            : Colors.white,
-                        size: 24,
-                      )
-                    : null,
               ),
             );
           },

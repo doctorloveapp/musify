@@ -37,6 +37,7 @@ import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/listening_stats_utils.dart';
 import 'package:musify/utilities/song_source.dart';
 import 'package:musify/widgets/announcement_box.dart';
+import 'package:musify/widgets/catalog_radio_widgets.dart';
 import 'package:musify/widgets/four_artwork_mosaic.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
@@ -166,6 +167,7 @@ class _HomePageState extends State<HomePage> {
               key: const ValueKey('home_recommended'),
               child: _buildRecommendedSongsSection(),
             ),
+            const GenreRadioSection(),
             const MiniPlayerBottomSpace(),
           ],
         ),

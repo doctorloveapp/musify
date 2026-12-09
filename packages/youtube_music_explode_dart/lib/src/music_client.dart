@@ -436,6 +436,27 @@ class MusicClient {
     });
   }
 
+  /// Read-only discovery pages, using the existing Music transport/context.
+  /// No account, playback resolver or client headers are changed.
+  Future<Map<String, dynamic>> browseRadioDiscovery(
+    String browseId, {
+    String? params,
+    String? continuation,
+  }) {
+    if (continuation != null) {
+      return _httpClient.sendPost('browse', {
+        'context': _remixContext,
+        'continuation': continuation,
+      });
+    }
+    if (!browseId.startsWith('VL') &&
+        browseId != 'FEmusic_moods_and_genres' &&
+        browseId != 'FEmusic_moods_and_genres_category') {
+      throw ArgumentError.value(browseId, 'browseId');
+    }
+    return _browse(browseId, params: params);
+  }
+
   /// Every release of the artist page: the grid behind each shelf's "More"
   /// button, plus the entries only shown inline.
   Future<List<MusicAlbum>> _collectDiscography(_JsonMap root) async {

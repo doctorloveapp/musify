@@ -5,7 +5,9 @@ import 'package:hive/hive.dart';
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/local_audio_data_source.dart';
 import 'package:musify/services/local_audio_permission.dart';
+import 'package:musify/services/local_metadata.dart';
 import 'package:musify/services/media_store_audio_data_source.dart';
+import 'package:musify/utilities/library_portability.dart';
 import 'package:musify/utilities/local_track_adapter.dart';
 import 'package:musify/utilities/song_source.dart';
 import 'package:path_provider/path_provider.dart';
@@ -47,13 +49,15 @@ class LocalAudioService {
   );
   final ValueNotifier<String?> scanError = ValueNotifier(null);
 
+  List<Map<String, dynamic>> get availableTracks =>
+      permissionState.value == LocalAudioPermissionState.granted
+      ? localSongs.value.where(isLocallyPlayableSong).toList(growable: false)
+      : const [];
+
   Future<void> initialize({Box<dynamic>? box}) async {
     _box = box ?? Hive.box('localLibrary');
     await _migrate();
-    final stored = _box.get(_songsKey, defaultValue: const <dynamic>[]);
-    localSongs.value = List<Map<String, dynamic>>.unmodifiable(
-      (stored as List).whereType<Map>().map(Map<String, dynamic>.from),
-    );
+    await refreshMetadata();
     if (!_isAndroid) {
       permissionState.value = LocalAudioPermissionState.unsupported;
       return;
@@ -275,22 +279,23 @@ class LocalAudioService {
     bool reconcileFullScan = false,
   }) async {
     final merged = mergeLibrary(
-      localSongs.value,
-      selected,
+      (_box.get(_songsKey, defaultValue: []) as List).whereType<Map>(),
+      selected.map(physicalMetadata),
       discovered: _lastDiscoveredSongs,
       reconcileFullScan: reconcileFullScan && _lastScanWasFull,
     );
-    localSongs.value = List.unmodifiable(merged);
     await _box.put(_songsKey, merged);
+    await refreshMetadata();
   }
 
   Future<void> remove(String identity) async {
-    final updated = localSongs.value
+    final updated = (_box.get(_songsKey, defaultValue: []) as List)
+        .whereType<Map>()
         .where((song) => songIdentity(song) != identity)
         .map(Map<String, dynamic>.from)
         .toList();
-    localSongs.value = List.unmodifiable(updated);
     await _box.put(_songsKey, updated);
+    await refreshMetadata();
   }
 
   Future<String?> cacheArtwork(Map song) async {
@@ -322,14 +327,36 @@ class LocalAudioService {
     await directory.create(recursive: true);
     final path = '${directory.path}${Platform.pathSeparator}$id.jpg';
     await File(path).writeAsBytes(bytes, flush: true);
-    final updated = localSongs.value.map((item) {
-      final copy = Map<String, dynamic>.from(item);
-      if (songIdentity(copy) == songIdentity(song)) copy['artworkPath'] = path;
-      return copy;
-    }).toList();
-    localSongs.value = List.unmodifiable(updated);
+    final updated = (_box.get(_songsKey, defaultValue: []) as List)
+        .whereType<Map>()
+        .map((item) {
+          final copy = Map<String, dynamic>.from(item);
+          if (songIdentity(copy) == songIdentity(song))
+            copy['artworkPath'] = path;
+          return copy;
+        })
+        .toList();
     await _box.put(_songsKey, updated);
+    await refreshMetadata();
     return path;
+  }
+
+  Future<void> refreshMetadata() async {
+    final stored = (_box.get(_songsKey, defaultValue: []) as List)
+        .whereType<Map>();
+    final overrides = Hive.isBoxOpen('user')
+        ? (Hive.box('user').get(localOverridesKey, defaultValue: []) as List)
+              .whereType<Map>()
+        : const <Map>[];
+    final images = overrides.isEmpty
+        ? <String, String>{}
+        : await cacheLocalMetadataImages(
+            overrides,
+            File(_box.path!).parent.path,
+          );
+    localSongs.value = List.unmodifiable(
+      overlayLocalMetadata(stored, overrides, artwork: images),
+    );
   }
 
   @visibleForTesting

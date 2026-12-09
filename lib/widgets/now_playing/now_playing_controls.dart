@@ -32,15 +32,32 @@ import 'package:musify/widgets/now_playing/player_glass.dart';
 import 'package:musify/widgets/position_slider.dart';
 
 class NowPlayingControls extends StatelessWidget {
-  const NowPlayingControls({required this.metadata, super.key});
+  const NowPlayingControls({
+    required this.metadata,
+    this.immersive = false,
+    super.key,
+  });
 
   final MediaItem metadata;
+  final bool immersive;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final live = metadata.extras?['isLive'] == true;
     final canOpenArtist = _canOpenArtist(metadata);
+    final halo = colors.brightness == Brightness.dark
+        ? Colors.black
+        : Colors.white;
+    final labelShadows = immersive
+        ? <Shadow>[
+            Shadow(color: halo, blurRadius: 4, offset: const Offset(0, 1)),
+            Shadow(color: halo, offset: const Offset(-0.7, 0)),
+            Shadow(color: halo, offset: const Offset(0.7, 0)),
+            Shadow(color: halo, offset: const Offset(0, -0.7)),
+            Shadow(color: halo, offset: const Offset(0, 0.7)),
+          ]
+        : null;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -53,6 +70,7 @@ class NowPlayingControls extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: colors.onSurface,
+              shadows: labelShadows,
               fontSize: MediaQuery.sizeOf(context).width < 360 ? 22 : 24,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.6,
@@ -76,6 +94,7 @@ class NowPlayingControls extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: colors.onSurfaceVariant,
+                    shadows: labelShadows,
                     fontSize: 15,
                     fontWeight: FontWeight.w500,
                   ),

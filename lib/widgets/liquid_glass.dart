@@ -22,9 +22,12 @@ class LiquidGlassPalette {
   factory LiquidGlassPalette.from(ColorScheme colorScheme) {
     final isDark = colorScheme.brightness == Brightness.dark;
     final source = HSLColor.fromColor(colorScheme.primary);
+    final monochromeBlack = isMonochromeBlackScheme(colorScheme);
     final vivid = source
         .withSaturation(
-          (source.saturation + (isDark ? 0.20 : 0.14)).clamp(0, 1),
+          monochromeBlack
+              ? 0
+              : (source.saturation + (isDark ? 0.20 : 0.14)).clamp(0, 1),
         )
         .withLightness(
           (source.lightness + (isDark ? 0.07 : -0.035)).clamp(
@@ -34,7 +37,9 @@ class LiquidGlassPalette {
         )
         .toColor();
     final deep = source
-        .withSaturation((source.saturation + 0.10).clamp(0, 1))
+        .withSaturation(
+          monochromeBlack ? 0 : (source.saturation + 0.10).clamp(0, 1),
+        )
         .withLightness(
           (source.lightness + (isDark ? -0.18 : 0.13)).clamp(0.12, 0.88),
         )
@@ -69,6 +74,13 @@ class LiquidGlassBackground extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (isMonochromeBlackScheme(colorScheme)) {
+      return ColoredBox(
+        key: const ValueKey('pure-black-background'),
+        color: Colors.black,
+        child: child,
+      );
+    }
     final isDark = colorScheme.brightness == Brightness.dark;
     final palette = LiquidGlassPalette.from(colorScheme);
 
@@ -179,6 +191,13 @@ class LiquidGlassBackground extends StatelessWidget {
     );
   }
 }
+
+/// Neutral black surfaces keep actual #000000 pixels instead of Aurora tints.
+bool isMonochromeBlackScheme(ColorScheme scheme) =>
+    scheme.brightness == Brightness.dark &&
+    scheme.surface == Colors.black &&
+    HSLColor.fromColor(scheme.primary).saturation < 0.01 &&
+    HSLColor.fromColor(scheme.secondary).saturation < 0.01;
 
 /// Reusable premium glass panel.
 ///

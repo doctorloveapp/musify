@@ -30,6 +30,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/services/android_auto_artwork_service.dart';
+import 'package:musify/services/catalog_radio_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
@@ -105,6 +106,82 @@ class MusifyAudioHandler extends BaseAudioHandler {
   int _currentQueueIndex = 0;
   bool _songRadioActive = false;
   int _queueGeneration = 0;
+  GenreRadioSession? _genreRadio;
+  int _genreGeneration = -1;
+  bool _genreEndNotified = false;
+  int _catalogLaunchGeneration = -1;
+  Future<void>? _genreRefill;
+  void Function()? _onGenreEnd;
+
+  GenreRadioSession? get _activeGenreRadio {
+    if (_genreRadio != null && _genreGeneration != _queueGeneration) {
+      _genreRadio!.cancel();
+      _genreRadio = null;
+    }
+    return _genreRadio;
+  }
+
+  /// New catalog sessions use the exact same queue/source path as song radio.
+  /// The existing song-radio algorithm and active-source continuity stay intact.
+  Future<bool> startCatalogRadio(
+    List<Map> songs, {
+    GenreRadioSession? genre,
+    void Function()? onGenreEnd,
+    int startIndex = 0,
+  }) async {
+    if (songs.isEmpty ||
+        songs.length > 50 ||
+        songs.any((s) => !canStartSongRadio(s)))
+      return false;
+    _genreRadio?.cancel();
+    _genreRadio = genre;
+    _genreGeneration = _queueGeneration + 1;
+    _genreRefill = null;
+    _genreEndNotified = false;
+    _onGenreEnd = onGenreEnd;
+    final generation = _queueGeneration + 1;
+    _catalogLaunchGeneration = generation;
+    try {
+      final success = await startSongRadio(songs, startIndex: startIndex);
+      if (success) unawaited(_refillGenreIfNeeded());
+      return success;
+    } finally {
+      if (_catalogLaunchGeneration == generation) _catalogLaunchGeneration = -1;
+    }
+  }
+
+  bool isGenreRadioSession(GenreRadioSession session) =>
+      identical(_activeGenreRadio, session) && !session.cancelled;
+
+  Future<void> _refillGenreIfNeeded({bool force = false}) {
+    final session = _activeGenreRadio;
+    if (session == null ||
+        offlineMode.value ||
+        (!force && _queueList.length - _currentQueueIndex - 1 > 8))
+      return Future.value();
+    final pending = _genreRefill;
+    if (pending != null) return pending;
+    final generation = _queueGeneration;
+    final work = () async {
+      final batch = await session.refill();
+      if (session.cancelled ||
+          !identical(session, _activeGenreRadio) ||
+          generation != _queueGeneration ||
+          batch.isEmpty)
+        return;
+      session.remember(batch);
+      _queueList.addAll(batch.map(_queueEntryIds.createSong));
+      _originalQueueList
+        ..clear()
+        ..addAll(cloneMaps(_queueList));
+      _updateQueueMediaItems();
+    }();
+    _genreRefill = work;
+    return work.whenComplete(() {
+      if (identical(_genreRefill, work)) _genreRefill = null;
+    });
+  }
+
   int _currentLoadingIndex = -1;
   int _currentLoadingTransitionId = -1;
   bool _isUpdatingState = false;
@@ -910,6 +987,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> _backgroundAddSongsToQueue() async {
+    if (_catalogLaunchGeneration == _queueGeneration) return;
+    if (_activeGenreRadio != null) {
+      unawaited(_refillGenreIfNeeded());
+      return;
+    }
     // Fire and forget - this runs as a background task without blocking playback
     if (offlineMode.value || (_songRadioActive && hasNext)) return;
     final generation = _queueGeneration;
@@ -984,6 +1066,9 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   Future<void> addToQueue(Map song, {bool playNext = false}) async {
+    // An explicit user edit leaves the dedicated genre session.
+    _genreRadio?.cancel();
+    _genreRadio = null;
     try {
       if (song['ytid'] == null || song['ytid'].toString().isEmpty) {
         logger.log('Invalid song data for queue');
@@ -1449,6 +1534,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
       if (currentTransitionId == _currentLoadingTransitionId) {
         if (success && _lastError == null) {
           _preloadUpcomingSongs();
+          unawaited(_refillGenreIfNeeded());
           // Trigger background song addition if auto-play is enabled
           if (playNextSongAutomatically.value) {
             unawaited(_backgroundAddSongsToQueue());
@@ -2466,6 +2552,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    _genreRadio?.cancel();
+    _genreRadio = null;
+    _genreRefill = null;
+    _onGenreEnd = null;
     _songTransitionCounter++;
     _recoverRuntimeErrors = false;
     _debounceTimer?.cancel();
@@ -3184,6 +3274,18 @@ class MusifyAudioHandler extends BaseAudioHandler {
   Future<void> skipToNext({bool fromPlaybackError = false}) async {
     if (!fromPlaybackError) _playbackErrorRecovery.reset();
     try {
+      if (_activeGenreRadio != null && !hasNext) {
+        final generation = _queueGeneration;
+        await _refillGenreIfNeeded(force: true);
+        if (generation != _queueGeneration) return;
+        if (_activeGenreRadio != null && !hasNext) {
+          if (!_genreEndNotified) {
+            _genreEndNotified = true;
+            _onGenreEnd?.call();
+          }
+          return;
+        }
+      }
       if (_currentQueueIndex < _queueList.length - 1) {
         await _playFromQueue(_currentQueueIndex + 1);
       } else if (repeatNotifier.value == AudioServiceRepeatMode.all &&

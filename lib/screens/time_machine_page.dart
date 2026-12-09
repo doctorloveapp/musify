@@ -354,6 +354,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
                 return SongBar(
                   song,
                   true,
+                  useResolvedArtwork: true,
                   borderRadius: getItemBorderRadius(
                     songIndex,
                     visibleSongs.length,

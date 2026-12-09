@@ -311,5 +311,120 @@
   "newDiscoveriesOffline": "새로운 곡을 찾으려면 인터넷에 연결하세요.",
   "startupFailed": "Musify를 시작하지 못했습니다. 저장된 데이터는 보존되었습니다. 다시 시도하세요.",
   "startupRetry": "다시 시도",
-  "partialPlaylistImport": "{total}곡 중 {resolved}곡을 찾았습니다. 사용 가능한 곡을 가져올까요?"
+  "partialPlaylistImport": "{total}곡 중 {resolved}곡을 찾았습니다. 사용 가능한 곡을 가져올까요?",
+  "backupComplete": "Complete backup (JSON)",
+  "backupCompatible": "Compatible backup (Hive 11.7.8)",
+  "backupCompleteHint": "Versioned data, local references and embedded custom covers. Audio files are excluded.",
+  "backupCompatibleHint": "Save both user.hive and settings.hive. Readable by Musify 11.7.8; new portable references are excluded.",
+  "backupReplace": "Replace selected data",
+  "backupReplaceHint": "Confirmation replaces the selected collections and preferences. Current data is protected during restore.",
+  "backupMergeHint": "Merge by default: preserve current order, names, covers, preferences and statistics; append new items and tracks.",
+  "backupRecoveryHint": "Local audio and downloads are not included. References are kept for relinking; they do not make missing files available. Custom covers are embedded in JSON when readable.",
+  "backupHistory": "Search history",
+  "backupComparison": "New: {added} - Already present: {duplicates} - Conflicts: {conflicts}",
+  "@backupComparison": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "duplicates": {
+        "type": "int"
+      },
+      "conflicts": {
+        "type": "int"
+      }
+    }
+  },
+  "backupLocalConflict": "Local IDs refer to different files on this device. Restore was cancelled safely; deselect the affected collections until the files can be relinked.",
+  "backupPendingRecovery": "To recover or relink: {count}",
+  "@backupPendingRecovery": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "portableLocalTools": "Relink files and edit metadata",
+  "portableChooseMatch": "Choose the matching local file",
+  "portableConfirmLink": "Confirm this match?",
+  "portableEditMetadata": "Local metadata",
+  "portableMetadataHint": "Corrections are saved in Musify only. Original audio files are never modified.",
+  "portableTrackTitle": "Track title",
+  "portableTrackNumber": "Track number",
+  "portableDiscNumber": "Disc number",
+  "portableChooseCover": "Choose a cover",
+  "portableOperationError": "Operation not applied. The library may have changed: reopen the preview and try again.",
+  "portableImportError": "Cannot read this file. Use CSV, library M3U/M3U8 or supported LastWave playlists JSON (maximum 16 MiB). HLS manifests are excluded.",
+  "portableRelinkHint": "Scan and import the files on this device first. Confirm matches below; unresolved files remain unavailable and are never replaced with streams.",
+  "portableNeedsRelink": "To relink",
+  "portableMatches": "Possible matches: {count}",
+  "portableImportTitle": "Import playlists from files",
+  "portableImportHint": "Musify/Spotify CSV, M3U/M3U8 or LastWave playlists JSON. Review matches before confirming. Unresolved local tracks are kept for relinking; missing online matches are skipped. Accounts and preferences are never imported.",
+  "portableChooseFile": "Choose a playlist file",
+  "portablePreview": "Preview",
+  "portableImportSummary": "Found: {found} ? Ambiguous: {ambiguous} ? Missing: {missing}",
+  "portableUseFileCovers": "Use embedded custom covers from this file",
+  "portableFound": "Matched reference",
+  "portableAmbiguous": "Ambiguous: choose a local file",
+  "portableMissing": "Not matched; excluded from import",
+  "@portableMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@portableImportSummary": {
+    "placeholders": {
+      "found": {
+        "type": "int"
+      },
+      "ambiguous": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "backupFormatCompatible": "Compatible with 11.7.8",
+  "backupFormatComplete": "Complete",
+  "backupContinue": "Continue",
+  "restoreCompatibleHint": "Select user.hive and settings.hive together in one selection.",
+  "restoreCompleteHint": "Select a single .json backup file.",
+  "backupMissingHiveFiles": "Select exactly one user.hive and one settings.hive together. Missing or repeated: {files}.",
+  "@backupMissingHiveFiles": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "immersivePlayer": "Immersive player",
+  "immersivePlayerDescription": "Full-screen artwork and softly blurred lyrics. Turn off to restore the original player.",
+  "startArtistRadio": "Start artist radio",
+  "artistRadioLoading": "Preparing artist radio...",
+  "artistRadioUnavailable": "Artist could not be identified reliably, or its catalog is insufficient. Playback was not changed.",
+  "genreRadio": "Genre radio",
+  "genreRadioUnavailable": "No verified tracks are available for this genre.",
+  "genreRadioExhausted": "No more verified tracks for this genre. Radio ends when the queue finishes.",
+  "artistRadioTitle": "Artist radio: {artist}",
+  "@artistRadioTitle": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "genreRadioTitle": "Radio {genre}",
+  "@genreRadioTitle": {
+    "placeholders": {
+      "genre": {
+        "type": "String"
+      }
+    }
+  },
+  "radioGroupMainstream": "Mainstream",
+  "radioGroupRhythm": "Rhythm",
+  "radioGroupAtmosphere": "Atmosphere"
 }

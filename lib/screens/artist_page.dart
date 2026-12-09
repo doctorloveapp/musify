@@ -36,6 +36,7 @@ import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/async_loader.dart';
 import 'package:musify/utilities/flutter_toast.dart';
 import 'package:musify/widgets/artist_shelf.dart';
+import 'package:musify/widgets/catalog_radio_widgets.dart';
 import 'package:musify/widgets/mini_player_bottom_space.dart';
 import 'package:musify/widgets/playlist_hero_artwork.dart';
 import 'package:musify/widgets/playlist_page/add_to_playlist_button.dart';
@@ -316,6 +317,8 @@ class _ArtistPageState extends State<ArtistPage> {
           description: _artist!['description']?.toString(),
         ),
         _buildPlaybackButtons(),
+        const SizedBox(height: 8),
+        ArtistRadioButton(profile: _artist!),
         const SizedBox(height: 12),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,

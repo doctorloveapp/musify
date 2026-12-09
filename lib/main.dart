@@ -33,7 +33,9 @@ import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/hive_open.dart';
+import 'package:musify/services/hive_restore.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/library_portability_service.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/logger_service.dart';
@@ -273,6 +275,7 @@ Future<void> initialisation() async {
     applicationDirPath = (await getApplicationDocumentsDirectory()).path;
     await FilePaths.ensureDirectoriesExist();
     await Hive.initFlutter();
+    await recoverInterruptedHiveRestore(applicationDirPath);
 
     await Future.wait([
       openHiveBoxSafely('settings'),
@@ -287,6 +290,7 @@ Future<void> initialisation() async {
     await restoreCachedAppUpdateState();
 
     await initializeLocalAudioService();
+    await initializeLibraryPortability();
     try {
       await initializeGeneratedPlaylistCovers();
     } catch (error, stackTrace) {

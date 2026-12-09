@@ -65,7 +65,7 @@
   "backToFavorites": "Torna ai preferiti",
   "backedupSuccess": "Dati salvati con successo",
   "backupError": "Errore durante il salvataggio dei dati",
-  "backupUserData": "Backup dati utente",
+  "backupUserData": "Crea backup",
   "becomeSponsor": "Diventa uno sponsor",
   "cacheMsg": "Cache pulita con successo",
   "cancel": "Annulla",
@@ -379,5 +379,120 @@
   "newDiscoveriesOffline": "Torna online per scoprire nuove uscite.",
   "startupFailed": "Musify non è riuscita ad avviarsi. I dati salvati sono stati conservati. Riprova.",
   "startupRetry": "Riprova",
-  "partialPlaylistImport": "Trovati {resolved} brani su {total}. Importare i brani disponibili?"
+  "partialPlaylistImport": "Trovati {resolved} brani su {total}. Importare i brani disponibili?",
+  "backupComplete": "Backup completo (JSON)",
+  "backupCompatible": "Backup compatibile (Hive 11.7.8)",
+  "backupCompleteHint": "Un file .json. Dati versionati, riferimenti locali e copertine personalizzate incluse. I file audio sono esclusi.",
+  "backupCompatibleHint": "Salva entrambi i file user.hive e settings.hive. Leggibili da Musify 11.7.8; esclusi i nuovi riferimenti portabili.",
+  "backupReplace": "Sostituisci i dati selezionati",
+  "backupReplaceHint": "La conferma sostituisce le raccolte e le preferenze selezionate. I dati correnti sono protetti durante il ripristino.",
+  "backupMergeHint": "Unione predefinita: conserva ordine, nomi, copertine, preferenze e statistiche esistenti; accoda nuovi elementi e brani.",
+  "backupRecoveryHint": "Audio locale e download non sono inclusi. I riferimenti sono conservati per il ricollegamento: non rendono disponibili i file mancanti. Il JSON include le copertine personalizzate leggibili.",
+  "backupHistory": "Cronologia ricerche",
+  "backupComparison": "Nuovi: {added} - Già presenti: {duplicates} - Conflitti: {conflicts}",
+  "@backupComparison": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "duplicates": {
+        "type": "int"
+      },
+      "conflicts": {
+        "type": "int"
+      }
+    }
+  },
+  "backupLocalConflict": "Alcuni ID locali corrispondono a file diversi su questo dispositivo. Ripristino annullato senza modifiche: escludi le raccolte interessate finché non saranno ricollegate.",
+  "backupPendingRecovery": "Da recuperare o ricollegare: {count}",
+  "@backupPendingRecovery": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "portableLocalTools": "Ricollega file e correggi metadati",
+  "portableChooseMatch": "Scegli il file locale corrispondente",
+  "portableConfirmLink": "Confermi questo abbinamento?",
+  "portableEditMetadata": "Metadati locali",
+  "portableMetadataHint": "Le correzioni vengono salvate solo in Musify. I file audio originali non vengono modificati.",
+  "portableTrackTitle": "Titolo del brano",
+  "portableTrackNumber": "Numero traccia",
+  "portableDiscNumber": "Numero disco",
+  "portableChooseCover": "Scegli una copertina",
+  "portableOperationError": "Operazione non applicata. La libreria potrebbe essere cambiata: riapri l’anteprima e riprova.",
+  "portableImportError": "Impossibile leggere il file. Usa CSV, M3U/M3U8 di libreria o JSON playlist LastWave supportato (massimo 16 MiB). I manifest HLS sono esclusi.",
+  "portableRelinkHint": "Prima scansiona e importa i file presenti su questo dispositivo. Conferma gli abbinamenti qui sotto: i file irrisolti restano non disponibili e non vengono sostituiti da stream.",
+  "portableNeedsRelink": "Da ricollegare",
+  "portableMatches": "Corrispondenze possibili: {count}",
+  "portableImportTitle": "Importa playlist da file",
+  "portableImportHint": "CSV Musify/Spotify, M3U/M3U8 o JSON playlist LastWave. Controlla gli abbinamenti prima di confermare. I locali irrisolti restano da ricollegare; i mancanti online vengono saltati. Account e preferenze non vengono importati.",
+  "portableChooseFile": "Scegli un file di playlist",
+  "portablePreview": "Anteprima",
+  "portableImportSummary": "Trovati: {found} ? Ambigui: {ambiguous} ? Mancanti: {missing}",
+  "portableUseFileCovers": "Usa le copertine personalizzate incorporate nel file",
+  "portableFound": "Riferimento riconosciuto",
+  "portableAmbiguous": "Ambiguo: scegli un file locale",
+  "portableMissing": "Non trovato; escluso dall’importazione",
+  "@portableMatches": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@portableImportSummary": {
+    "placeholders": {
+      "found": {
+        "type": "int"
+      },
+      "ambiguous": {
+        "type": "int"
+      },
+      "missing": {
+        "type": "int"
+      }
+    }
+  },
+  "backupFormatCompatible": "Compatibile con la 11.7.8",
+  "backupFormatComplete": "Completo",
+  "backupContinue": "Continua",
+  "restoreCompatibleHint": "Seleziona insieme user.hive e settings.hive nello stesso passaggio.",
+  "restoreCompleteHint": "Seleziona un solo file di backup .json.",
+  "backupMissingHiveFiles": "Seleziona insieme un solo user.hive e un solo settings.hive. File mancanti o ripetuti: {files}.",
+  "@backupMissingHiveFiles": {
+    "placeholders": {
+      "files": {
+        "type": "String"
+      }
+    }
+  },
+  "immersivePlayer": "Player immersivo",
+  "immersivePlayerDescription": "Copertina a tutto schermo e sfondo sfocato per i testi. Disattiva per tornare al player originale.",
+  "startArtistRadio": "Avvia radio da artista",
+  "artistRadioLoading": "Preparazione della radio da artista...",
+  "artistRadioUnavailable": "Artista non identificabile con certezza o catalogo insufficiente. La riproduzione non e stata modificata.",
+  "genreRadio": "Radio per genere",
+  "genreRadioUnavailable": "Nessun brano verificato disponibile per questo genere.",
+  "genreRadioExhausted": "Non ci sono altri brani verificati per questo genere. La radio termina alla fine della coda.",
+  "artistRadioTitle": "Radio di {artist}",
+  "@artistRadioTitle": {
+    "placeholders": {
+      "artist": {
+        "type": "String"
+      }
+    }
+  },
+  "genreRadioTitle": "Radio {genre}",
+  "@genreRadioTitle": {
+    "placeholders": {
+      "genre": {
+        "type": "String"
+      }
+    }
+  },
+  "radioGroupMainstream": "Mainstream",
+  "radioGroupRhythm": "Ritmo",
+  "radioGroupAtmosphere": "Atmosfera"
 }

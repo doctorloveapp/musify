@@ -104,6 +104,7 @@ class ListeningRecapCard extends StatelessWidget {
                   key: ValueKey(songs[i]['ytid'] ?? i),
                   songs[i],
                   false,
+                  useResolvedArtwork: true,
                   showPlayTime: true,
                   rank: i + 1,
                   onPlay: () => onSongTap(i),
