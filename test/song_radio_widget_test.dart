@@ -10,6 +10,8 @@ import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/main.dart' as app;
 import 'package:musify/screens/song_radio_page.dart';
 import 'package:musify/services/io_service.dart';
+import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/player_artwork_resolver.dart';
 import 'package:musify/services/radio_artwork_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/settings_manager.dart';
@@ -63,6 +65,20 @@ void main() {
     handler = _Handler(player);
     app.audioHandler = handler;
     wrappedEnabled.value = false;
+    // Prime the read-only artwork cache outside fake-async: missing cache
+    // records otherwise schedule real Hive deletions inside widget frames.
+    for (var i = 0; i < 20; i++) {
+      final metadata = mapToMediaItem(track(i));
+      await addOrUpdateData<Map>(
+        'cache',
+        PlayerArtworkResolver.keyFor(metadata),
+        {
+          'at': DateTime.now().millisecondsSinceEpoch,
+          'url': 'https://is1-ssl.mzstatic.com/radio-fixture-$i.jpg',
+        },
+      );
+      await PlayerArtworkResolver.instance.cachedArtwork(metadata);
+    }
   });
   setUp(() {
     handler.commits = 0;
@@ -310,6 +326,12 @@ void main() {
           child: SongRadioPage(session: session),
         );
         final mosaic = find.byType(RadioArtworkMosaic);
+        expect(
+          tester
+              .widgetList<SongBar>(find.byType(SongBar))
+              .every((row) => row.useResolvedArtwork),
+          true,
+        );
         final size = tester.getSize(mosaic);
         expect(size.width, greaterThan(size.height));
         final initial = tester.widget<RadioArtworkMosaic>(mosaic).songs;

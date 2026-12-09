@@ -93,6 +93,7 @@ class _CatalogRadioPageState extends State<CatalogRadioPage> {
                 itemBuilder: (_, i) => SongBar(
                   songs[i],
                   false,
+                  useResolvedArtwork: true,
                   isActive: mediaItemMatchesSong(current.data, songs[i]),
                   onPlay: () => _play(songs, i),
                 ),

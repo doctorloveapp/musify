@@ -41,6 +41,7 @@ class SongRadioPage extends StatelessWidget {
                 itemBuilder: (context, index) => SongBar(
                   radio.songs[index],
                   false,
+                  useResolvedArtwork: true,
                   isActive: mediaItemMatchesSong(
                     snapshot.data,
                     radio.songs[index],

@@ -19,6 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/main.dart' as app;
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/screens/song_radio_page.dart';
+import 'package:musify/screens/catalog_radio_page.dart';
 import 'package:musify/screens/settings_page.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/hive_restore.dart';
@@ -26,6 +28,8 @@ import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
 import 'package:musify/services/player_artwork_resolver.dart';
 import 'package:musify/services/portable_backup.dart';
+import 'package:musify/services/radio_artwork_service.dart';
+import 'package:musify/services/song_radio_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/theme/app_themes.dart';
 import 'package:musify/theme/app_colors.dart';
@@ -407,6 +411,83 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     },
   );
+
+  for (final type in ['song', 'artist', 'genre']) {
+    testWidgets(
+      'radio $type rows reuse player artwork selection live without loading another audio source',
+      (tester) async {
+        final item = MediaItem(
+          id: 'radio-coherence-$type',
+          title: 'Radio cover $type',
+          artist: 'Synthetic Artist',
+          artUri: Uri.parse('https://i.ytimg.com/vi/$type/default.jpg'),
+          extras: {'ytid': 'radio-coherence-$type'},
+        );
+        final song = <String, dynamic>{
+          'ytid': item.id,
+          'title': item.title,
+          'artist': item.artist,
+          'highResImage': item.artUri.toString(),
+          'lowResImage': item.artUri.toString(),
+        };
+        RadioArtworkService.instance = RadioArtworkService(
+          load: (_) async => null,
+        );
+        await tester.runAsync(() async {
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(
+                const MethodChannel('plugins.flutter.io/path_provider'),
+                (_) async => root.path,
+              );
+          await setImmersivePlayerEnabled(true);
+          await addOrUpdateData<Map>(
+            'cache',
+            PlayerArtworkResolver.keyFor(item),
+            {
+              'at': DateTime.now().millisecondsSinceEpoch,
+              'url': 'https://is1-ssl.mzstatic.com/radio-before-$type.jpg',
+            },
+          );
+          await PlayerArtworkResolver.instance.cachedArtwork(item);
+        });
+        final page = type == 'song'
+            ? SongRadioPage(session: SongRadioSession([song]))
+            : CatalogRadioPage(
+                view: CatalogRadioView(title: 'Radio $type', songs: [song]),
+              );
+        final selected =
+            'https://is1-ssl.mzstatic.com/radio-selected-$type.jpg';
+        final loads = player.loads, seeks = player.seeks;
+        await mount(tester, page, size: const Size(393, 900));
+        expect(find.byType(CachedSongArtwork), findsOneWidget);
+        await tester.runAsync(() async {
+          await addOrUpdateData<Map>(
+            'cache',
+            PlayerArtworkResolver.keyFor(item),
+            {'at': DateTime.now().millisecondsSinceEpoch, 'url': selected},
+          );
+          expect(
+            await PlayerArtworkResolver.instance.resolve(item),
+            Uri.parse(selected),
+          );
+        });
+        await tester.pump();
+        expect(
+          tester
+              .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+              .any((image) => image.imageUrl == selected),
+          true,
+        );
+        expect(player.loads, loads);
+        expect(player.seeks, seeks);
+        await finish(tester);
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump(const Duration(seconds: 11));
+      },
+    );
+  }
 
   testWidgets('Time Machine recap opts into the shared cached covers', (
     tester,

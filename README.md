@@ -5,7 +5,7 @@
 
 **La tua musica, le tue playlist. Un solo player per Android.**
 
-[![Versione](https://img.shields.io/badge/versione-11.8.2-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
+[![Versione](https://img.shields.io/badge/versione-11.8.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
 [![Android](https://img.shields.io/badge/Android-7%E2%80%9316-3DDC84?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
 [![Flutter](https://img.shields.io/badge/Flutter-FVM-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square)](LICENSE)
@@ -25,9 +25,14 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
     <td align="center"><img src="docs/screenshots/screen_home.jpg" width="320" alt="Home Musify con interfaccia Liquid Glass"></td>
     <td align="center"><img src="docs/screenshots/screen_player.jpg" width="320" alt="Player Musify; l'aspetto varia con stile e tema selezionati"></td>
   </tr>
+  <tr><th>Player immersivo</th><th>Radio</th></tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/screen_immersivo.jpg" width="320" alt="Player immersivo Musify con copertina a tutto schermo"></td>
+    <td align="center"><img src="docs/screenshots/screen_radio.jpg" width="320" alt="Pagina Radio Musify con mosaico e lista dei brani"></td>
+  </tr>
 </table>
 
-**Release stabile e testata:** `11.8.2+2023` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice:** `11.8.3+2024` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -61,7 +66,7 @@ Rimuovere un brano dalla libreria locale elimina il riferimento in Musify, non i
 - **Player immersivo attivo di default** in Impostazioni → Preferenze quando non esiste una scelta salvata. Lo stile Originale resta selezionabile e le preferenze esistenti vengono rispettate.
 - Copertina a tutto schermo, comandi Musify e contrasto locale di titolo e artista.
 - Copertine discografiche da fonti pubbliche, con cache e fallback alle immagini già disponibili, incluse le miniature dei live quando mancano cover ufficiali.
-- Miniature coerenti tra player immersivo, mini-player, Playlist, Preferiti e Time Machine, senza ricerche di catalogo durante lo scorrimento delle righe.
+- Miniature coerenti tra player immersivo, mini-player, Playlist, Preferiti, Time Machine e liste Radio (da brano, artista e genere), senza ricerche di catalogo durante lo scorrimento delle righe.
 - Testi statici e sincronizzati, tocco sul verso per il seek e regolazione Anticipa/Ritarda di 0,5 secondi, mantenuta per brano e timeline nella sessione corrente.
 - Avviso “Testi non disponibili” con caratteri grandi e contrasto locale sulla copertina.
 - Font dei testi maggiorato del 30%, righe intere ai bordi e rendering dei soli versi vicini all'area visibile nello stile immersivo.
@@ -135,7 +140,7 @@ Per rendere visibile un APK installato da GitHub:
 
 La guida è disponibile anche in **Impostazioni → Altri → Android Auto**. Nomi e percorsi possono cambiare con il dispositivo; consultare la [documentazione Android Auto](https://developer.android.com/training/cars/testing#test-using-a-real-vehicle). Consentire soltanto APK di provenienza attendibile. Non è richiesta la modifica delle opzioni USB per il normale utilizzo in auto.
 
-La release 11.8.2 non ridisegna il browser Android Auto e non modifica i bridge Kotlin. Il manutentore ha confermato il collaudo reale positivo della release il 9 dicembre 2026; questa conferma resta distinta dai test automatici al PC.
+La release 11.8.3 non ridisegna il browser Android Auto e non modifica i bridge Kotlin. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore. La 11.8.3 corregge soltanto le miniature delle liste Radio: riusa la selezione del player dalla cache condivisa e ne segue gli aggiornamenti, senza lookup aggiuntivi durante lo scorrimento. Il collaudo reale della nuova candidata resta distinto dai test automatici al PC.
 
 ## Installazione e aggiornamenti
 
@@ -160,7 +165,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.2
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.3
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.
@@ -169,7 +174,7 @@ Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conserva
 
 I test delle radio usano cataloghi e trasporti simulati: verificano identità, ammissione per genere, deduplica, rifornimento, risposte tardive, modalità offline e continuità di Radio dal brano. I test grafici verificano anche i fallback artwork e il comportamento delle interfacce coinvolte. Non sostituiscono le prove sul dispositivo e in auto.
 
-Non sono richiesti nuovi account, credenziali, provider musicali, permessi Android o un secondo motore audio per le radio della 11.8.2.
+Non sono richiesti nuovi account, credenziali, provider musicali, permessi Android o un secondo motore audio per le radio della 11.8.3.
 
 ## Supporto
 

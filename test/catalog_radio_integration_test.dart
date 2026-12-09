@@ -463,6 +463,12 @@ void main() {
             findsOneWidget,
           );
           expect(find.byType(SongBar), findsWidgets);
+          expect(
+            tester
+                .widgetList<SongBar>(find.byType(SongBar))
+                .every((row) => row.useResolvedArtwork),
+            true,
+          );
           final header = tester.widget<SongRadioHeader>(
             find.byType(SongRadioHeader),
           );
@@ -475,6 +481,12 @@ void main() {
               catalogSong(2001, title: 'Added refill row'),
             ]);
             await tester.pumpAndSettle();
+            expect(
+              tester
+                  .widgetList<SongBar>(find.byType(SongBar))
+                  .every((row) => row.useResolvedArtwork),
+              true,
+            );
             expect(
               tester
                   .widget<SongRadioHeader>(find.byType(SongRadioHeader))
@@ -525,7 +537,9 @@ void main() {
       await mount(tester, (_) => CatalogRadioPage(view: view));
       await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
       await tester.pumpAndSettle();
-      final row = tester.widgetList<SongBar>(find.byType(SongBar)).firstWhere((w) => w.song['ytid'] == songs[1]['ytid']);
+      final row = tester
+          .widgetList<SongBar>(find.byType(SongBar))
+          .firstWhere((w) => w.song['ytid'] == songs[1]['ytid']);
       await tester.runAsync(() async {
         row.onPlay!();
         await Future<void>.delayed(const Duration(milliseconds: 30));
