@@ -216,13 +216,16 @@ class SettingsPage extends StatelessWidget {
           ),
         ),
         if (themeMode == ThemeMode.dark)
-          CustomBar(
-            context.l10n!.pureBlackTheme,
-            FluentIcons.color_background_24_regular,
-            description: context.l10n!.pureBlackThemeDescription,
-            trailing: Switch(
-              value: usePureBlackColor.value,
-              onChanged: (value) => _togglePureBlack(context, value),
+          ValueListenableBuilder<bool>(
+            valueListenable: usePureBlackColor,
+            builder: (_, enabled, __) => CustomBar(
+              context.l10n!.pureBlackTheme,
+              FluentIcons.color_background_24_regular,
+              description: context.l10n!.pureBlackThemeDescription,
+              trailing: Switch(
+                value: enabled,
+                onChanged: (value) => _togglePureBlack(context, value),
+              ),
             ),
           ),
         CustomBar(

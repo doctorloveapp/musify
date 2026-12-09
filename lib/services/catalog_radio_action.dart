@@ -16,6 +16,7 @@ import 'package:musify/widgets/liquid_glass.dart';
 final CatalogRadioProvider catalogRadioProvider = YouTubeCatalogRadio();
 final catalogRadioGate = RadioLaunchGate();
 final genreRadioLoading = ValueNotifier<RadioGenre?>(null);
+final genreRadioVariety = GenreRadioVariety();
 typedef CatalogRadioCommit = Future<bool> Function(
   List<Map>,
   GenreRadioSession?,
@@ -129,6 +130,8 @@ Future<void> _launchCatalogRadio(
             genre,
             await catalog.genreTracks(genre, request),
             tasteIds: taste,
+            recentIds: genreRadioVariety.recentFor(genre),
+            avoidStartingWith: genreRadioVariety.firstFor(genre),
           );
         }) ??
         <Map>[];
@@ -172,6 +175,7 @@ Future<void> _launchCatalogRadio(
     if (accepted &&
         catalogRadioGate.owns(request) &&
         origin?.isActive != false) {
+      if (genre != null) genreRadioVariety.remember(genre, songs);
       if (dialog?.isActive == true && navigator.mounted)
         navigator.removeRoute(dialog!);
       final id = genre == null

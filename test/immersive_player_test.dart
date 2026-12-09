@@ -34,6 +34,7 @@ import 'package:musify/services/settings_manager.dart';
 import 'package:musify/theme/app_themes.dart';
 import 'package:musify/theme/app_colors.dart';
 import 'package:musify/widgets/cached_song_artwork.dart';
+import 'package:musify/widgets/custom_bar.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/listening_recap_card.dart';
 import 'package:musify/widgets/mini_player.dart';
@@ -688,6 +689,30 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'black color automatically enables the visible pure-black Settings switch',
+    (tester) async {
+      final oldMode = themeMode;
+      addTearDown(() => themeMode = oldMode);
+      themeMode = ThemeMode.dark;
+      await tester.runAsync(() async {
+        await Hive.box('settings').put('usePureBlackColor', false);
+        usePureBlackColor.value = false;
+      });
+      await mount(tester, const SettingsPage());
+      final bar = find.byWidgetPredicate(
+        (w) => w is CustomBar && w.tileName == 'Tema nero puro',
+      );
+      final toggle = find.descendant(of: bar, matching: find.byType(Switch));
+      expect(tester.widget<Switch>(toggle).value, false);
+      await tester.runAsync(() => setAccentColor(Colors.black));
+      await tester.pump();
+      expect(tester.widget<Switch>(toggle).value, true);
+      expect(Hive.box('settings').get('usePureBlackColor'), true);
+      await finish(tester);
+    },
+  );
 
   testWidgets('Preferences exposes the existing styled persistent switch', (
     tester,

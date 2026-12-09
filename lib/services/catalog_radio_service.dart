@@ -290,6 +290,9 @@ List<Map> selectGenreBatch(
   Set<String> tasteIds = const {},
   int limit = 50,
   String? previousArtist,
+  Set<String> recentIds = const {},
+  String? avoidStartingWith,
+  Random? random,
 }) {
   final ids = {...seenIds}, recordings = {...seenRecordings};
   final pool = <Map>[];
@@ -302,20 +305,45 @@ List<Map> selectGenreBatch(
       continue;
     pool.add(Map.from(song));
   }
-  pool.sort(
-    (a, b) => (tasteIds.contains(songIdentity(b)) ? 1 : 0).compareTo(
-      tasteIds.contains(songIdentity(a)) ? 1 : 0,
-    ),
-  );
+  // Shuffle only admitted music, before ranking. Recent sessions receive a
+  // stronger penalty than the light preference boost, keeping discovery fresh.
+  pool.shuffle(random ?? Random());
+  int score(Map song) =>
+      (tasteIds.contains(songIdentity(song)) ? 1 : 0) -
+      (recentIds.contains(songIdentity(song)) ? 2 : 0);
+  pool.sort((a, b) => score(b).compareTo(score(a)));
   final result = <Map>[];
   var last = previousArtist;
   while (pool.isNotEmpty && result.length < limit) {
-    final different = pool.indexWhere((s) => radioArtistKey(s) != last);
+    final different = pool.indexWhere(
+      (s) =>
+          radioArtistKey(s) != last &&
+          (result.isNotEmpty || songIdentity(s) != avoidStartingWith),
+    );
     final song = pool.removeAt(different < 0 ? 0 : different);
     result.add(song);
     last = radioArtistKey(song);
   }
   return result;
+}
+
+/// Bounded, session-only variety memory: no Hive data or library order changes.
+class GenreRadioVariety {
+  final _recent = <RadioGenre, Set<String>>{};
+  final _first = <RadioGenre, String>{};
+  Set<String> recentFor(RadioGenre genre) => _recent[genre] ?? const {};
+  String? firstFor(RadioGenre genre) => _first[genre];
+  void remember(RadioGenre genre, List<Map> songs) {
+    _recent[genre] = songs
+        .take(50)
+        .map(songIdentity)
+        .whereType<String>()
+        .toSet();
+    if (songs.isNotEmpty) {
+      final id = songIdentity(songs.first);
+      if (id != null) _first[genre] = id;
+    }
+  }
 }
 
 abstract class CatalogRadioProvider {

@@ -109,7 +109,7 @@ All'avvio della radio l'app ricontrolla il titolo della raccolta e ammette i **s
 
 Ogni radio apre la propria **pagina con titolo, mosaico Musify e lista dei brani**. La lista della radio per genere si aggiorna durante i rifornimenti mantenendo stabile la copertina della sessione. Le righe conservano evidenziazione del brano corrente, riproduzione e menu condiviso. Se avviata dal Player a schermo intero, la pagina viene preparata sotto di esso, senza chiuderlo.
 
-La sessione mantiene la deduplica per ID e registrazione anche nei rifornimenti e alterna gli artisti quando il catalogo lo permette. Una nuova scelta invalida le risposte precedenti. L'autoplay generico non riempie le radio di genere: esauriti i brani verificabili, compare un avviso e l'ascolto termina alla fine della coda. Non vengono ripristinate le Web radio.
+Ogni avvio mescola i candidati verificati e favorisce quelli non presenti nella precedente creazione dello stesso genere durante la sessione dell'app. Con almeno due brani validi cambia anche il primo brano rispetto all'avvio precedente. I rifornimenti sono mescolati e mantengono la deduplica per ID e registrazione; gli artisti vengono alternati quando il catalogo lo permette. Su cataloghi limitati gli stessi brani possono ricomparire fra radio diverse, con ordine variabile. Una nuova scelta invalida le risposte precedenti. L'autoplay generico non riempie le radio di genere: esauriti i brani verificabili, compare un avviso e l'ascolto termina alla fine della coda. Non vengono ripristinate le Web radio.
 
 La riproduzione in corso continua durante la preparazione. Offline, annullamento, errore di catalogo o assenza di risultati validi non sostituiscono la coda attiva. Dimensioni e disponibilità dipendono dalle fonti: non vengono aggiunti riempitivi per raggiungere un numero fisso di brani. Le tre funzioni radio riusano lo stesso player.
 
@@ -140,7 +140,7 @@ Per rendere visibile un APK installato da GitHub:
 
 La guida è disponibile anche in **Impostazioni → Altri → Android Auto**. Nomi e percorsi possono cambiare con il dispositivo; consultare la [documentazione Android Auto](https://developer.android.com/training/cars/testing#test-using-a-real-vehicle). Consentire soltanto APK di provenienza attendibile. Non è richiesta la modifica delle opzioni USB per il normale utilizzo in auto.
 
-La release 11.8.3 non ridisegna il browser Android Auto e non modifica i bridge Kotlin. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore. La 11.8.3 corregge soltanto le miniature delle liste Radio: riusa la selezione del player dalla cache condivisa e ne segue gli aggiornamenti, senza lookup aggiuntivi durante lo scorrimento. Il collaudo reale della nuova candidata resta distinto dai test automatici al PC.
+La release 11.8.3 non ridisegna il browser Android Auto e non modifica i bridge Kotlin. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore. La 11.8.3 corregge le miniature delle liste Radio: riusa la selezione del player dalla cache condivisa e ne segue gli aggiornamenti, senza lookup aggiuntivi durante lo scorrimento. La release introduce inoltre maggiore varietà nelle radio per genere e aggiornamento immediato del toggle Tema nero puro quando si sceglie il nero. Il collaudo reale della nuova candidata resta distinto dai test automatici al PC.
 
 ## Installazione e aggiornamenti
 

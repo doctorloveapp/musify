@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,43 @@ import 'package:musify/utilities/track_artwork_candidates.dart';
 import 'helpers/catalog_radio_fake.dart';
 
 void main() {
+  test('genre launches vary order and membership, prefer fresh candidates and keep every admission rule', () {
+    final p = FakeCatalogRadio();
+    final variety = GenreRadioVariety();
+    for (final g in RadioGenre.values) {
+      final source = p.pools[g]!;
+      final first = selectGenreBatch(g, source, random: Random(4));
+      variety.remember(g, first);
+      final next = selectGenreBatch(
+        g,
+        source,
+        random: Random(4),
+        recentIds: variety.recentFor(g),
+        avoidStartingWith: variety.firstFor(g),
+        tasteIds: first.map((s) => '${s['ytid']}').toSet(),
+      );
+      expect(next.first['ytid'], isNot(first.first['ytid']));
+      expect(
+        next.where((s) => !variety.recentFor(g).contains(s['ytid'])),
+        hasLength(40),
+      );
+      expect(next.map((s) => s['ytid']).toSet(), hasLength(50));
+      expect(
+        next.every((s) => source.any((t) => t.song['ytid'] == s['ytid'])),
+        true,
+      );
+      for (var i = 1; i < next.length; i++)
+        expect(next[i]['artist'], isNot(next[i - 1]['artist']));
+      final small = selectGenreBatch(g, source.take(2), random: Random(2));
+      final again = selectGenreBatch(
+        g,
+        source.take(2),
+        random: Random(2),
+        avoidStartingWith: '${small.first['ytid']}',
+      );
+      expect(again.first['ytid'], isNot(small.first['ytid']));
+    }
+  });
   test('legacy playlist song resolves through the artist page, including Nina Simone catalog aliases', () async {
     const alias = 'UCqj1HtTq76Bo6rBXNwrF5Uw';
     const canonical = 'UCJ-FRbWianyv9q-Ly9whFQQ';
