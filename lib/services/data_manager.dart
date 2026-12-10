@@ -186,6 +186,47 @@ Future<bool> clearCache() async {
   }
 }
 
+/// A stream validator can await network I/O without holding the cache lock.
+/// Its eventual eviction must still refer to this exact value/date pair.
+class CacheEntrySnapshot {
+  CacheEntrySnapshot(this.key, this.value, this.rawDate)
+    : fingerprint = jsonEncode(value);
+  final String key, fingerprint;
+  final dynamic value;
+  final Object? rawDate;
+  DateTime? get timestamp => _parseCacheDate(rawDate);
+}
+
+Future<CacheEntrySnapshot?> readCacheEntrySnapshot(
+  String key, {
+  required Duration maxAge,
+}) async {
+  // Keep the existing TTL and RAM-cache behavior, then capture the latest
+  // pair atomically (another writer may have run while getData completed).
+  await getData('cache', key, cachingDuration: maxAge);
+  final box = await _openBox('cache');
+  return _withCacheMutation(() {
+    if (!isCacheValid(box, key, maxAge)) return null;
+    final value = box.get(key);
+    if (value == null) return null;
+    return CacheEntrySnapshot(key, value, box.get('${key}_date'));
+  });
+}
+
+Future<bool> discardCacheEntryIfUnchanged(CacheEntrySnapshot entry) async {
+  final box = await _openBox('cache');
+  return _withCacheMutation(() async {
+    if (box.get('${entry.key}_date') != entry.rawDate ||
+        jsonEncode(box.get(entry.key)) != entry.fingerprint)
+      return false;
+    await box.deleteAll([entry.key, '${entry.key}_date']);
+    _memoryCache
+      ..remove('cache_${entry.key}')
+      ..remove('cache_${entry.key}_date');
+    return true;
+  });
+}
+
 /// Coalesced cleanup of reconstructible Hive cache only, never files or other boxes.
 Future<void> cleanupOldCacheEntries({DateTime? now}) {
   final active = _cacheCleanup;

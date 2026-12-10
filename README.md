@@ -5,7 +5,7 @@
 
 **La tua musica, le tue playlist. Un solo player per Android.**
 
-[![Versione](https://img.shields.io/badge/versione-11.8.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
+[![Versione](https://img.shields.io/badge/versione-11.8.4-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
 [![Android](https://img.shields.io/badge/Android-7%E2%80%9316-3DDC84?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
 [![Flutter](https://img.shields.io/badge/Flutter-FVM-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square)](LICENSE)
@@ -32,7 +32,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice:** `11.8.3+2024` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice:** `11.8.4+2025` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -79,6 +79,7 @@ Il cambio di stile conserva posizione, coda, timer e testi attivi. Le fonti este
 
 - **Salta brani non riproducibili**, opzionale e persistente, con avviso non bloccante.
 - Filtri avanzati stream YouTube opzionali, disattivati di default, con suggerimento in caso di errori pertinenti.
+- Cache degli URL audio con controllo della scadenza effettiva, margine di sicurezza e timeout di verifica. URL e header dei client restano associati; una verifica tardiva non elimina una voce appena aggiornata.
 - Controllo aggiornamenti configurabile, indirizzato soltanto a questo repository; nessuna richiesta quando disabilitato e avviso non bloccante una sola volta per sessione.
 - Pulizia della sola cache ricostruibile, senza eliminare libreria, playlist, Preferiti, download o miniature Android Auto.
 - Backup Hive compatibile e JSON completo e versionato, con anteprima e conferme di ripristino.
@@ -140,7 +141,7 @@ Per rendere visibile un APK installato da GitHub:
 
 La guida è disponibile anche in **Impostazioni → Altri → Android Auto**. Nomi e percorsi possono cambiare con il dispositivo; consultare la [documentazione Android Auto](https://developer.android.com/training/cars/testing#test-using-a-real-vehicle). Consentire soltanto APK di provenienza attendibile. Non è richiesta la modifica delle opzioni USB per il normale utilizzo in auto.
 
-La release 11.8.3 non ridisegna il browser Android Auto e non modifica i bridge Kotlin. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore. La 11.8.3 corregge le miniature delle liste Radio: riusa la selezione del player dalla cache condivisa e ne segue gli aggiornamenti, senza lookup aggiuntivi durante lo scorrimento. La release introduce inoltre maggiore varietà nelle radio per genere e aggiornamento immediato del toggle Tema nero puro quando si sceglie il nero. Il collaudo reale della nuova candidata resta distinto dai test automatici al PC.
+La release 11.8.4 introduce manutenzione mirata della cache degli stream: riconosce gli URL prossimi alla scadenza anche in RAM, limita a tre secondi le verifiche di rete e conserva le scritture concorrenti. Non modifica il browser Android Auto, i bridge Kotlin, le radio o i dati della libreria. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore; il collaudo della nuova candidata resta distinto dai test automatici al PC.
 
 ## Installazione e aggiornamenti
 
@@ -165,7 +166,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.3
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.4
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

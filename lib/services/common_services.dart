@@ -24,7 +24,6 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:hive/hive.dart';
-import 'package:http/http.dart' as http;
 import 'package:musify/main.dart' show logger;
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/download_task.dart';
@@ -35,6 +34,7 @@ import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/recommendation_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/static_lyrics_service.dart';
+import 'package:musify/services/stream_url_cache.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:musify/utilities/app_utils.dart';
 import 'package:musify/utilities/automatic_song_selection.dart';
@@ -108,7 +108,6 @@ void reloadSongLibraryStateFromStorage() {
 
 // Timeouts and durations used across manifest fetching and cache validation.
 const Duration _manifestTimeout = Duration(seconds: 30);
-const Duration _cacheValidationDuration = Duration(hours: 1);
 
 /// Fetches a stream manifest for a song, honoring proxy settings.
 Future<StreamManifest?> _fetchStreamManifest(
@@ -129,63 +128,13 @@ Future<StreamManifest?> _fetchStreamManifest(
   );
 }
 
-/// Returns a cached song URL if present and still valid.
-Future<String?> _getCachedSongUrl(
-  String cacheKey,
-  Duration cacheDuration, {
-  bool advancedEnabled = false,
-}) async {
-  final cachedUrl = await getData(
-    'cache',
-    cacheKey,
-    cachingDuration: cacheDuration,
-  );
-
-  final url = advancedEnabled
-      ? youtubeStreamPolicy.restoreRecord(cachedUrl)
-      : cachedUrl is String
-      ? cachedUrl
-      : null;
-  if (url == null || url.isEmpty) return null;
-
-  final cacheBox = await Hive.openBox('cache');
-  final rawDate = cacheBox.get('${cacheKey}_date');
-  final cacheDate = rawDate is DateTime
-      ? rawDate
-      : rawDate is String
-      ? DateTime.tryParse(rawDate)
-      : null;
-  final now = DateTime.now();
-  final isOld =
-      cacheDate != null && now.difference(cacheDate) > _cacheValidationDuration;
-
-  if (!isOld) {
-    return url;
-  }
-
-  if (await _validateCachedUrl(url, advancedEnabled: advancedEnabled)) {
-    return url;
-  }
-
-  await deleteData('cache', cacheKey);
-  await deleteData('cache', '${cacheKey}_date');
-  return null;
-}
-
-/// Checks if a cached URL still responds successfully.
-Future<bool> _validateCachedUrl(
-  String cachedUrl, {
-  bool advancedEnabled = false,
-}) async {
-  if (advancedEnabled)
-    return youtubeStreamPolicy.validateCachedUri(Uri.parse(cachedUrl));
-  try {
-    final response = await http.head(Uri.parse(cachedUrl));
-    return response.statusCode >= 200 && response.statusCode < 300;
-  } catch (_) {
-    return false;
-  }
-}
+final _streamUrlCache = StreamUrlCache(
+  restoreAdvanced: youtubeStreamPolicy.restoreRecord,
+  validateAdvanced: (uri) => youtubeStreamPolicy.validateCachedUri(
+    uri,
+    timeout: streamUrlValidationTimeout,
+  ),
+);
 
 Future<List> fetchSongsList(String searchQuery) async {
   try {
@@ -657,17 +606,7 @@ Future<void> getSimilarSong(String songYtId) async {
 /// quality setting. The Hive cache only keeps the URL, so without this every
 /// caller that needs the stream itself (bitrate, codec) would fetch the
 /// manifest again right after playback already resolved it.
-final Map<
-  String,
-  ({
-    AudioOnlyStreamInfo stream,
-    DateTime resolvedAt,
-    Map<String, String> headers,
-  })
->
-_selectedAudioStreams = {};
-
-const _maxSelectedAudioStreams = 50;
+final _selectedAudioStreams = SelectedAudioStreamCache();
 
 String _selectedAudioStreamKey(
   String songId, {
@@ -688,11 +627,6 @@ AudioOnlyStreamInfo? _getSelectedAudioStream(
   final entry = _selectedAudioStreams[key];
   if (entry == null) return null;
 
-  if (DateTime.now().difference(entry.resolvedAt) > _cacheValidationDuration) {
-    _selectedAudioStreams.remove(key);
-    return null;
-  }
-
   if (advancedEnabled)
     youtubeStreamPolicy.remember(entry.stream.url, entry.headers);
   return entry.stream;
@@ -703,10 +637,6 @@ void _cacheSelectedAudioStream(
   AudioOnlyStreamInfo stream, {
   required bool advancedEnabled,
 }) {
-  if (_selectedAudioStreams.length >= _maxSelectedAudioStreams) {
-    _selectedAudioStreams.remove(_selectedAudioStreams.keys.first);
-  }
-
   _selectedAudioStreams[_selectedAudioStreamKey(
     songId,
     advancedEnabled: advancedEnabled,
@@ -806,9 +736,9 @@ Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
     final cacheKey = _streamUrlCacheKey(songId, advancedEnabled: advanced);
 
     // Try to get from cache
-    final cachedUrl = await _getCachedSongUrl(
+    final cachedUrl = await _streamUrlCache.read(
       cacheKey,
-      _cacheDuration,
+      maxAge: _cacheDuration,
       advancedEnabled: advanced,
     );
     if (cachedUrl != null) {

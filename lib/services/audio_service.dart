@@ -2920,12 +2920,6 @@ class MusifyAudioHandler extends BaseAudioHandler {
       );
       unawaited(updateRecentlyPlayed(song['ytid'], songFallback: song));
 
-      if (!isOffline) {
-        final cacheKey =
-            'song_${song['ytid']}_${audioQualitySetting.value}_url';
-        unawaited(addOrUpdateData<String>('cache', cacheKey, songUrl));
-      }
-
       _updatePlaybackState();
 
       Future.delayed(const Duration(seconds: 2), _preloadUpcomingSongs);
