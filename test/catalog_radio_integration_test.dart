@@ -584,4 +584,49 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 4));
   });
+
+  testWidgets(
+    'actual Home warms a bounded recommendation list without nested scrolling or playback',
+    (tester) async {
+      final fixture = [
+        for (var i = 0; i < 16; i++)
+          {
+            'ytid': 'local:home-$i',
+            'title': 'Recommendation $i',
+            'artist': 'Artist',
+            'lowResImage': '${root.path}/missing.png',
+          },
+      ];
+      await mount(
+        tester,
+        (_) => HomePage(
+          suggestedPlaylistsLoader: () async => [],
+          recommendedSongsLoader: () async => fixture,
+        ),
+        settle: false,
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 110));
+      final section = find.byKey(const ValueKey('home_recommended'));
+      final rows = tester
+          .widgetList<SongBar>(
+            find.descendant(of: section, matching: find.byType(SongBar)),
+          )
+          .toList();
+      expect(rows.length, 16);
+      expect(rows.take(15).every((row) => row.preloadArtwork), isTrue);
+      expect(rows.last.preloadArtwork, isFalse);
+      final list = tester.widget<ListView>(
+        find.descendant(of: section, matching: find.byType(ListView)),
+      );
+      expect(list.primary, isFalse);
+      expect(list.physics, isA<NeverScrollableScrollPhysics>());
+      expect(player.loads, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 4));
+    },
+  );
 }

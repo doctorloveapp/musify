@@ -57,6 +57,7 @@ class ImmersivePlayerBackdrop extends StatefulWidget {
 
 class _ImmersivePlayerBackdropState extends State<ImmersivePlayerBackdrop> {
   Uri? _resolved;
+  bool _resolving = false;
   int _generation = 0;
 
   @override
@@ -80,14 +81,21 @@ class _ImmersivePlayerBackdropState extends State<ImmersivePlayerBackdrop> {
 
   void _load() {
     final generation = ++_generation;
-    _resolved = null;
+    final resolver = widget.resolver ?? PlayerArtworkResolver.instance;
+    _resolved = resolver.peekArtwork(widget.metadata);
+    _resolving =
+        _resolved == null &&
+        !offlineMode.value &&
+        !PlayerArtworkResolver.protectedArtwork(widget.metadata);
+    if (!_resolving) return;
     unawaited(
-      (widget.resolver ?? PlayerArtworkResolver.instance)
-          .resolve(widget.metadata, online: !offlineMode.value)
-          .then((url) {
-            if (mounted && generation == _generation && url != _resolved)
-              setState(() => _resolved = url);
-          }),
+      resolver.resolve(widget.metadata, online: !offlineMode.value).then((url) {
+        if (mounted && generation == _generation)
+          setState(() {
+            _resolved = url;
+            _resolving = false;
+          });
+      }),
     );
   }
 
@@ -114,10 +122,15 @@ class _ImmersivePlayerBackdropState extends State<ImmersivePlayerBackdrop> {
             fit: StackFit.expand,
             children: [
               ClipRect(
-                child: _CoverImage(
-                  metadata: widget.metadata,
-                  resolved: _resolved,
-                ),
+                child: _resolving
+                    ? ColoredBox(
+                        key: const ValueKey('immersive-artwork-loading'),
+                        color: scheme.primaryContainer.withValues(alpha: 0.12),
+                      )
+                    : _CoverImage(
+                        metadata: widget.metadata,
+                        resolved: _resolved,
+                      ),
               ),
               // Lyric contrast belongs to the letters, not a full-screen veil.
               ColoredBox(
@@ -160,6 +173,7 @@ class _CoverImage extends StatelessWidget {
   Widget build(BuildContext context) => FallbackTrackArtwork(
     metadata: metadata,
     selected: resolved,
+    useMobileCache: true,
     alignment: Alignment.topCenter,
     fallback: ColoredBox(color: Theme.of(context).colorScheme.surface),
   );

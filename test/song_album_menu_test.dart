@@ -101,6 +101,57 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final immersive in [false, true]) {
+    testWidgets(
+      'share is last in player menu and sends direct YouTube URL; immersive=$immersive',
+      (tester) async {
+        immersivePlayerEnabled.value = immersive;
+        MethodCall? sent;
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('dev.fluttercommunity.plus/share'),
+              (call) async {
+                sent = call;
+                return 'dev.fluttercommunity.plus/share/unavailable';
+              },
+            );
+        await mount(tester, const SongMenuButton(song: song, player: true));
+        await open(tester, player: true);
+        final entries = tester
+            .widgetList<PopupMenuItem<String>>(
+              find.byType(PopupMenuItem<String>),
+            )
+            .toList();
+        expect(entries.last.value, 'share_song');
+        await tester.ensureVisible(find.text('Condividi brano'));
+        await tester.tap(find.text('Condividi brano'));
+        await tester.pumpAndSettle();
+        expect(sent?.method, 'share');
+        expect(
+          (sent?.arguments as Map)['text'],
+          'https://www.youtube.com/watch?v=abcdefghijk',
+        );
+        expect(find.byType(SongMenuButton), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('share omitted from list menus and local player', (tester) async {
+    for (final widget in [
+      const SongMenuButton(song: song),
+      const SongMenuButton(
+        song: {'ytid': 'local:42', 'title': 'Local'},
+        player: true,
+      ),
+    ]) {
+      await mount(tester, widget);
+      await open(tester, player: widget.player);
+      expect(find.text('Condividi brano'), findsNothing);
+      await tester.tapAt(const Offset(2, 2));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets(
     'SongBar first entry is album and explicit list removal remains available',
     (tester) async {

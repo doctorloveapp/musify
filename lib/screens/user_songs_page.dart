@@ -432,7 +432,7 @@ class _UserSongsPageState extends State<UserSongsPage> {
       borderRadius: borderRadius,
       isRecentSong: isRecentSong,
       isFromLikedSongs: isLikedSongs,
-      useResolvedArtwork: isLikedSongs,
+      useResolvedArtwork: true,
       onRemove: isLocalLibrary
           ? () async {
               final identity = songIdentity(song);

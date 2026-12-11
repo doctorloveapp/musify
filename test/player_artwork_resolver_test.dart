@@ -204,7 +204,7 @@ void main() {
     expect(calls, 0);
   });
 
-  test('bounded timeout ignores late completions and concurrent requests are limited', () async {
+  test('bounded timeout ignores late completions and queues all requests without dropping rows', () async {
     var calls = 0;
     final gate = Completer<List<PlayerArtworkCandidate>>();
     final service = resolver(
@@ -218,8 +218,10 @@ void main() {
       for (var i = 0; i < 6; i++)
         service.resolve(track.copyWith(id: 'track-$i')),
     ];
-    expect(await Future.wait(requests), everyElement(isNull));
+    await Future<void>.delayed(Duration.zero);
     expect(calls, 2);
+    expect(await Future.wait(requests), everyElement(isNull));
+    expect(calls, 6);
     gate.complete([candidate(appleUri)]);
     expect(await service.resolve(track.copyWith(id: 'track-0')), null);
   });
@@ -251,6 +253,83 @@ void main() {
     now = now.add(const Duration(minutes: 6));
     await second.resolve(track);
     expect(calls, 2);
+  });
+
+  test('visible rows coalesce with player metadata, queued work cancels and player gets priority', () async {
+    final calls = <String>[];
+    final gates = <String, Completer<List<PlayerArtworkCandidate>>>{};
+    final service = resolver(
+      apple: (item) {
+        calls.add(item.id);
+        return (gates[item.id] ??= Completer<List<PlayerArtworkCandidate>>())
+            .future;
+      },
+      timeout: const Duration(seconds: 2),
+    );
+    final first = service.requestThumbnail(track.copyWith(id: 'first'));
+    final second = service.requestThumbnail(track.copyWith(id: 'second'));
+    final stale = service.requestThumbnail(track.copyWith(id: 'stale'));
+    final next = service.requestThumbnail(track.copyWith(id: 'next'));
+    final playing = service.requestThumbnail(track.copyWith(id: 'playing'));
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, ['first', 'second']);
+    stale.cancel();
+    final player = service.resolve(
+      track.copyWith(
+        id: 'playing',
+        album: 'Enriched',
+        duration: const Duration(seconds: 250),
+      ),
+    );
+    gates['first']!.complete([candidate(appleUri)]);
+    expect(await first.result, appleUri);
+    await Future<void>.delayed(Duration.zero);
+    expect(calls, ['first', 'second', 'playing']);
+    gates['playing']!.complete([candidate(appleUri)]);
+    expect(await player, appleUri);
+    expect(await playing.result, appleUri);
+    gates['second']!.complete([candidate(appleUri)]);
+    expect(await second.result, appleUri);
+    await Future<void>.delayed(Duration.zero);
+    gates['next']!.complete([candidate(appleUri)]);
+    expect(await next.result, appleUri);
+    expect(await stale.result, isNull);
+    expect(calls, isNot(contains('stale')));
+    expect(calls.where((id) => id == 'playing').length, 1);
+    expect(service.peekArtwork(track.copyWith(id: 'playing')), appleUri);
+  });
+
+  test('new session and enriched player reuse the row selection and its negative cache', () async {
+    for (final found in [false, true]) {
+      final disk = <String, Map>{};
+      var calls = 0;
+      final service = resolver(
+        disk: disk,
+        apple: (_) async {
+          calls++;
+          return found ? [candidate(appleUri)] : [];
+        },
+      );
+      expect(
+        await service.requestThumbnail(track).result,
+        found ? appleUri : null,
+      );
+      final enriched = track.copyWith(
+        album: 'Player album',
+        duration: const Duration(seconds: 260),
+      );
+      expect(await service.resolve(enriched), found ? appleUri : null);
+      expect(calls, 1);
+      final fresh = resolver(
+        disk: disk,
+        apple: (_) async {
+          calls++;
+          return [];
+        },
+      );
+      expect(await fresh.resolve(enriched), found ? appleUri : null);
+      expect(calls, 1);
+    }
   });
 
   test(

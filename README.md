@@ -5,7 +5,7 @@
 
 **La tua musica, le tue playlist. Un solo player per Android.**
 
-[![Versione](https://img.shields.io/badge/versione-11.8.4-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
+[![Versione](https://img.shields.io/badge/versione-11.8.5-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
 [![Android](https://img.shields.io/badge/Android-7%E2%80%9316-3DDC84?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
 [![Flutter](https://img.shields.io/badge/Flutter-FVM-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square)](LICENSE)
@@ -32,7 +32,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice:** `11.8.4+2025` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice:** `11.8.5+2026` · **Package Android:** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. La versione installabile pubblicata è quella disponibile nelle [release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -66,11 +66,14 @@ Rimuovere un brano dalla libreria locale elimina il riferimento in Musify, non i
 - **Player immersivo attivo di default** in Impostazioni → Preferenze quando non esiste una scelta salvata. Lo stile Originale resta selezionabile e le preferenze esistenti vengono rispettate.
 - Copertina a tutto schermo, comandi Musify e contrasto locale di titolo e artista.
 - Copertine discografiche da fonti pubbliche, con cache e fallback alle immagini già disponibili, incluse le miniature dei live quando mancano cover ufficiali.
-- Miniature coerenti tra player immersivo, mini-player, Playlist, Preferiti, Time Machine e liste Radio (da brano, artista e genere), senza ricerche di catalogo durante lo scorrimento delle righe.
+- Copertine coerenti tra player immersivo, mini-player e tutte le liste brani: ricerca delle righe visibili e di poche righe vicine, selezione condivisa per brano e recupero immediato delle associazioni gia salvate. Un segnaposto neutro evita immagini provvisorie diverse. Lo stile Originale conserva il proprio percorso grafico.
+- Cache persistente dedicata alle immagini immersive, con miniature su disco da 256 px e budget di 256 MiB. Riuso delle immagini della precedente cache, richieste immagini limitate a due e manutenzione separata da Android Auto, libreria e download.
+- In Home, le copertine dei primi 15 Raccomandati per te vengono preparate in sottofondo senza avviare brani. Le miniature immersive compaiono senza dissolvenze artificiali; quando serve spazio su disco, le copertine grandi vengono eliminate prima delle miniature delle liste.
 - Testi statici e sincronizzati, tocco sul verso per il seek e regolazione Anticipa/Ritarda di 0,5 secondi, mantenuta per brano e timeline nella sessione corrente.
 - Avviso “Testi non disponibili” con caratteri grandi e contrasto locale sulla copertina.
 - Font dei testi maggiorato del 30%, righe intere ai bordi e rendering dei soli versi vicini all'area visibile nello stile immersivo.
 - Onda decorativa opzionale: nessuna analisi audio o permesso microfono; rispetta pausa, visibilità, ciclo di vita e riduzione delle animazioni.
+- **Condividi brano** come ultima voce del menu del player, sia immersivo sia Originale: apre la condivisione Android con il link YouTube diretto. La voce non compare per file locali.
 - Timer di spegnimento, equalizzatore, SponsorBlock e qualità audio consultabile.
 
 Il cambio di stile conserva posizione, coda, timer e testi attivi. Le fonti esterne non garantiscono copertine o testi per ogni registrazione; intro diverse nei videoclip possono richiedere una correzione manuale dei tempi.
@@ -78,6 +81,7 @@ Il cambio di stile conserva posizione, coda, timer e testi attivi. Le fonti este
 ### Affidabilità e impostazioni
 
 - **Salta brani non riproducibili**, opzionale e persistente, con avviso non bloccante.
+- Buffer iniziale Android di 2,5 secondi, con soglia di ripresa dopo rebuffering di 3 secondi. La soglia indica audio accumulato, non un ritardo fisso; la continuita effettiva dipende dalla rete. Il precaricamento degli URL successivi resta distinto dal prebuffer dei dati audio.
 - Filtri avanzati stream YouTube opzionali, disattivati di default, con suggerimento in caso di errori pertinenti.
 - Cache degli URL audio con controllo della scadenza effettiva, margine di sicurezza e timeout di verifica. URL e header dei client restano associati; una verifica tardiva non elimina una voce appena aggiornata.
 - Controllo aggiornamenti configurabile, indirizzato soltanto a questo repository; nessuna richiesta quando disabilitato e avviso non bloccante una sola volta per sessione.
@@ -141,7 +145,7 @@ Per rendere visibile un APK installato da GitHub:
 
 La guida è disponibile anche in **Impostazioni → Altri → Android Auto**. Nomi e percorsi possono cambiare con il dispositivo; consultare la [documentazione Android Auto](https://developer.android.com/training/cars/testing#test-using-a-real-vehicle). Consentire soltanto APK di provenienza attendibile. Non è richiesta la modifica delle opzioni USB per il normale utilizzo in auto.
 
-La release 11.8.4 introduce manutenzione mirata della cache degli stream: riconosce gli URL prossimi alla scadenza anche in RAM, limita a tre secondi le verifiche di rete e conserva le scritture concorrenti. Non modifica il browser Android Auto, i bridge Kotlin, le radio o i dati della libreria. La base 11.8.2 ha collaudo reale positivo confermato dal manutentore; il collaudo della nuova candidata resta distinto dai test automatici al PC.
+La release 11.8.5 interviene sulla presentazione delle copertine nel solo client mobile e aggiunge la condivisione del link YouTube dal player. Non modifica il browser Android Auto, i bridge Kotlin, i mosaici, il motore audio o le regole Radio. Il caricamento delle copertine non blocca la riproduzione: le richieste sono deduplicate e limitate, le righe fuori schermo attendono e il player ha priorita. La base 11.8.4 ha collaudo funzionale positivo confermato dal manutentore; il collaudo della nuova candidata resta distinto dai test automatici al PC.
 
 ## Installazione e aggiornamenti
 
@@ -166,7 +170,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.4
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.8.5
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

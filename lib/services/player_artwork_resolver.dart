@@ -34,6 +34,22 @@ class PlayerArtworkSelection {
   final Uri url;
 }
 
+/// A visible thumbnail owns a lease; leaving the viewport cancels queued work.
+class PlayerArtworkRequest {
+  PlayerArtworkRequest(this.result, this.cancel);
+  final Future<Uri?> result;
+  final void Function() cancel;
+}
+
+class _ArtworkWork {
+  _ArtworkWork(this.track);
+  final MediaItem track;
+  final completion = Completer<Uri?>();
+  int readers = 0;
+  bool priority = false;
+  bool started = false;
+}
+
 /// Mobile presentation only. Never changes MediaItem, audio sources, the
 /// library's artwork or Android Auto. All provider lookups are public and require no login.
 class PlayerArtworkResolver {
@@ -51,19 +67,22 @@ class PlayerArtworkResolver {
        _spotify = spotify ?? fetchSpotify,
        _youtube = youtube ?? fetchYouTube,
        _read = read ?? _readCache,
+       _peekHive = read == null,
        _write = write ?? _writeCache,
        _now = now ?? DateTime.now;
 
   static final instance = PlayerArtworkResolver();
   final PlayerArtworkLookup _apple, _deezer, _spotify, _youtube;
   final PlayerArtworkRead _read;
+  final bool _peekHive;
   final PlayerArtworkWrite _write;
   final DateTime Function() _now;
   final Duration timeout;
   final _memory = <String, Map>{};
-  final _pending = <String, Future<Uri?>>{};
+  final _pending = <String, _ArtworkWork>{};
+  final _waiting = <_ArtworkWork>[];
   int _active = 0;
-  final _selected = <String, Uri>{};
+  final _selected = <String, Map>{};
   final _updates = StreamController<PlayerArtworkSelection>.broadcast(
     sync: true,
   );
@@ -76,8 +95,8 @@ class PlayerArtworkResolver {
 
   void _publish(MediaItem track, Uri url, Map record) {
     final id = identity(track);
-    final changed = _selected.remove(id) != url;
-    _selected[id] = url;
+    final changed = _selected.remove(id)?['url'] != url.toString();
+    _selected[id] = record;
     while (_selected.length > 512) {
       _selected.remove(_selected.keys.first);
     }
@@ -88,7 +107,7 @@ class PlayerArtworkResolver {
   /// Read-only artwork reuse for visible list rows. Never calls any provider.
   Future<Uri?> cachedArtwork(MediaItem track) async {
     if (protectedArtwork(track)) return null;
-    final existing = _selected[identity(track)];
+    final existing = peekArtwork(track);
     if (existing != null) return existing;
     for (final key in [
       _selectionKey(track),
@@ -97,17 +116,12 @@ class PlayerArtworkResolver {
     ]) {
       final record = await _safe<Map?>(() => _read(key));
       // A player lookup may finish while this disk read is pending.
-      final newest = _selected[identity(track)];
+      final newest = peekArtwork(track);
       if (newest != null) return newest;
       if (record == null || record['at'] is! int || record['url'] is! String)
         continue;
-      final age = _now().difference(
-        DateTime.fromMillisecondsSinceEpoch(record['at']),
-      );
       final uri = Uri.tryParse(record['url']);
-      if (!age.isNegative &&
-          age < const Duration(days: 30) &&
-          validCover(uri)) {
+      if (_fresh(record) && validCover(uri)) {
         _publish(track, uri!, record);
         return uri;
       }
@@ -128,30 +142,112 @@ class PlayerArtworkResolver {
   static String keyFor(MediaItem t) =>
       'player_album_art_v2_${sha256.convert(utf8.encode(jsonEncode([t.extras?['ytid'] ?? t.id, t.title, t.artist, t.album, t.extras?['albumId'], t.duration?.inSeconds])))}';
 
-  Future<Uri?> resolve(MediaItem track, {bool online = true}) {
-    if (!online ||
-        protectedArtwork(track) ||
-        cleanArtist(track.artist ?? '').isEmpty ||
-        track.title.trim().isEmpty) {
-      return Future.value();
+  bool _fresh(Map? record) {
+    if (record == null || record['at'] is! int) return false;
+    final age = _now().millisecondsSinceEpoch - (record['at'] as int);
+    final ttl = record['url'] == null
+        ? const Duration(minutes: 5)
+        : const Duration(days: 30);
+    return age >= 0 && age < ttl.inMilliseconds;
+  }
+
+  /// Synchronous first-frame reuse; no disk or network and no stale URL flash.
+  Uri? peekArtwork(MediaItem track) {
+    if (protectedArtwork(track)) return null;
+    var record = _selected[identity(track)];
+    // Hive has already loaded this box into RAM before the UI starts. Reading
+    // this single record synchronously avoids a blank first frame after restart.
+    if (!_fresh(record) && _peekHive && Hive.isBoxOpen('cache')) {
+      final saved = Hive.box('cache').get(_selectionKey(track));
+      if (saved is Map && _fresh(saved)) record = saved;
     }
-    final key = keyFor(track);
-    final pending = _pending[key];
-    if (pending != null) return pending;
-    return _pending[key] = Future.microtask(() async {
-      try {
-        return await _resolve(key, track);
-      } catch (_) {
-        return null;
-      } finally {
-        unawaited(_pending.remove(key));
+    if (!_fresh(record)) return null;
+    final uri = Uri.tryParse(record!['url']?.toString() ?? '');
+    return validCover(uri) ? uri : null;
+  }
+
+  static bool _eligible(MediaItem track, bool online) =>
+      online &&
+      !protectedArtwork(track) &&
+      cleanArtist(track.artist ?? '').isNotEmpty &&
+      track.title.trim().isNotEmpty;
+
+  Future<Uri?> resolve(MediaItem track, {bool online = true}) {
+    if (!_eligible(track, online)) return Future.value();
+    final cached = peekArtwork(track);
+    if (cached != null) return Future.value(cached);
+    return _enqueue(track, priority: true).completion.future;
+  }
+
+  PlayerArtworkRequest requestThumbnail(MediaItem track, {bool online = true}) {
+    if (!_eligible(track, online))
+      return PlayerArtworkRequest(Future.value(), () {});
+    final cached = peekArtwork(track);
+    if (cached != null)
+      return PlayerArtworkRequest(Future.value(cached), () {});
+    final work = _enqueue(track);
+    work.readers++;
+    var cancelled = false;
+    return PlayerArtworkRequest(work.completion.future, () {
+      if (cancelled) return;
+      cancelled = true;
+      work.readers--;
+      if (!work.started && !work.priority && work.readers == 0) {
+        _waiting.remove(work);
+        _pending.remove(identity(work.track));
+        work.completion.complete(null);
       }
     });
   }
 
+  _ArtworkWork _enqueue(MediaItem track, {bool priority = false}) {
+    final id = identity(track);
+    final work = _pending.putIfAbsent(id, () {
+      final created = _ArtworkWork(track);
+      _waiting.add(created);
+      return created;
+    });
+    if (priority) {
+      work.priority = true;
+      if (!work.started) {
+        _waiting
+          ..remove(work)
+          ..insert(0, work);
+      }
+    }
+    scheduleMicrotask(_drain);
+    return work;
+  }
+
+  void _drain() {
+    // Never discard a visible row just because both lookup slots are occupied.
+    while (_active < 2 && _waiting.isNotEmpty) {
+      final work = _waiting.removeAt(0)..started = true;
+      _active++;
+      unawaited(() async {
+        Uri? result;
+        try {
+          result = await _resolve(keyFor(work.track), work.track);
+        } catch (_) {
+          // Artwork cannot fail playback or navigation.
+        } finally {
+          _active--;
+          _pending.remove(identity(work.track));
+          work.completion.complete(result);
+          _drain();
+        }
+      }());
+    }
+  }
+
   Future<Uri?> _resolve(String key, MediaItem track) async {
-    var record = _memory.remove(key);
-    record ??= await _safe<Map?>(() => _read(key));
+    final selectionKey = _selectionKey(track);
+    var record = _memory.remove(selectionKey);
+    record ??= await _safe<Map?>(() => _read(selectionKey));
+    if (!_fresh(record)) {
+      record = _memory.remove(key);
+      record ??= await _safe<Map?>(() => _read(key));
+    }
     // Keep successful artwork already saved by v1. Only its negative results
     // must be reconsidered now that additional catalogs are available.
     if (record == null) {
@@ -160,27 +256,17 @@ class PlayerArtworkResolver {
       );
       if (previous?['url'] != null) record = previous;
     }
-    if (record != null && record['at'] is int) {
-      final age = _now().difference(
-        DateTime.fromMillisecondsSinceEpoch(record['at']),
-      );
-      final ttl = record['url'] == null
-          ? const Duration(minutes: 5)
-          : const Duration(days: 30);
-      if (!age.isNegative && age < ttl) {
-        _remember(key, record);
-        final url = Uri.tryParse(record['url']?.toString() ?? '');
-        if (validCover(url)) {
-          _publish(track, url!, record);
-          return url;
-        }
-        return null;
+    if (_fresh(record)) {
+      _remember(key, record!);
+      final url = Uri.tryParse(record['url']?.toString() ?? '');
+      if (validCover(url)) {
+        _publish(track, url!, record);
+        return url;
       }
+      return null;
     }
-    if (_active >= 2) return null;
-    _active++;
     Uri? result;
-    try {
+    {
       // Resolve in parallel, consuming results in the fixed source order.
       final apple = _safe(() => _apple(track));
       final deezer = _safe(() => _deezer(track));
@@ -197,15 +283,18 @@ class PlayerArtworkResolver {
         }
         if (result != null) break;
       }
-    } finally {
-      _active--;
     }
     final saved = {
       'url': result?.toString(),
       'at': _now().millisecondsSinceEpoch,
     };
     _remember(key, saved);
-    if (result != null) _publish(track, result, saved);
+    _remember(selectionKey, saved);
+    if (result != null) {
+      _publish(track, result, saved);
+    } else {
+      await _safe(() => _write(selectionKey, saved));
+    }
     await _safe(() => _write(key, saved));
     return result;
   }

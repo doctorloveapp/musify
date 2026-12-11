@@ -29,10 +29,12 @@ import 'package:musify/main.dart';
 import 'package:musify/models/full_player_state.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/screens/now_playing_page.dart';
+import 'package:musify/services/mobile_artwork_cache.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/widgets/cached_song_artwork.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 import 'package:musify/widgets/marquee.dart';
+import 'package:musify/widgets/no_artwork_cube.dart';
 import 'package:musify/widgets/song_artwork.dart';
 import 'package:rxdart/rxdart.dart';
 
@@ -269,29 +271,46 @@ class _ArtworkWidget extends StatelessWidget {
             valueListenable: immersivePlayerEnabled,
             builder: (_, enabled, __) => !enabled
                 ? _originalArtwork()
-                : CachedSongArtwork(
-                    metadata: metadata,
-                    builder: (_, selected) => selected == null
-                        ? _originalArtwork()
-                        : CachedNetworkImage(
-                            imageUrl: selected.toString(),
-                            width: MiniPlayer._artworkSize,
-                            height: MiniPlayer._artworkSize,
-                            memCacheWidth: 160,
-                            imageBuilder: (_, image) => ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                MiniPlayer._artworkRadius,
+                : ValueListenableBuilder<bool>(
+                    valueListenable: offlineMode,
+                    builder: (_, offline, __) => CachedSongArtwork(
+                      resolveIfMissing: !offline,
+                      online: !offline,
+                      loadingBuilder: (_) => const NullArtworkWidget(
+                        size: MiniPlayer._artworkSize,
+                        iconSize: 24,
+                      ),
+                      metadata: metadata,
+                      builder: (_, selected) => selected == null
+                          ? _originalArtwork()
+                          : CachedNetworkImage(
+                              imageUrl: selected.toString(),
+                              cacheManager: MobileArtworkCache.instance,
+                              maxWidthDiskCache: 256,
+                              maxHeightDiskCache: 256,
+                              fadeInDuration: Duration.zero,
+                              fadeOutDuration: Duration.zero,
+                              width: MiniPlayer._artworkSize,
+                              height: MiniPlayer._artworkSize,
+                              memCacheWidth: 160,
+                              imageBuilder: (_, image) => ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  MiniPlayer._artworkRadius,
+                                ),
+                                child: Image(
+                                  image: image,
+                                  width: MiniPlayer._artworkSize,
+                                  height: MiniPlayer._artworkSize,
+                                  fit: BoxFit.cover,
+                                ),
                               ),
-                              child: Image(
-                                image: image,
-                                width: MiniPlayer._artworkSize,
-                                height: MiniPlayer._artworkSize,
-                                fit: BoxFit.cover,
+                              placeholder: (_, __) => const NullArtworkWidget(
+                                size: MiniPlayer._artworkSize,
+                                iconSize: 24,
                               ),
+                              errorWidget: (_, __, ___) => _originalArtwork(),
                             ),
-                            placeholder: (_, __) => _originalArtwork(),
-                            errorWidget: (_, __, ___) => _originalArtwork(),
-                          ),
+                    ),
                   ),
           ),
         ),

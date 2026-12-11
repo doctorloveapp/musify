@@ -521,5 +521,6 @@
   },
   "radioGroupMainstream": "Mainstream",
   "radioGroupRhythm": "Rhythm",
-  "radioGroupAtmosphere": "Atmosphere"
+  "radioGroupAtmosphere": "Atmosphere",
+  "shareSong": "Share song"
 }

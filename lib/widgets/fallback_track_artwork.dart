@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:musify/services/mobile_artwork_cache.dart';
 import 'package:musify/utilities/track_artwork_candidates.dart';
 
 /// Bounded decode and a finite URL chain, including the existing thumbnail.
@@ -11,6 +12,7 @@ class FallbackTrackArtwork extends StatefulWidget {
     required this.metadata,
     required this.fallback,
     this.selected,
+    this.useMobileCache = false,
     this.side = 960,
     this.width,
     this.height,
@@ -20,6 +22,7 @@ class FallbackTrackArtwork extends StatefulWidget {
   final MediaItem metadata;
   final Widget fallback;
   final Uri? selected;
+  final bool useMobileCache;
   final int side;
   final double? width, height;
   final Alignment alignment;
@@ -52,7 +55,12 @@ class _FallbackTrackArtworkState extends State<FallbackTrackArtwork> {
       if (uri.scheme == 'file') {
         provider = FileImage(File(uri.toFilePath()));
       } else {
-        provider = CachedNetworkImageProvider(uri.toString());
+        provider = CachedNetworkImageProvider(
+          uri.toString(),
+          cacheManager: widget.useMobileCache
+              ? MobileArtworkCache.instance
+              : null,
+        );
       }
       return Image(
         key: ValueKey(uri),

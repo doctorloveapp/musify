@@ -399,14 +399,20 @@ class _HomePageState extends State<HomePage> {
         ),
         ListView.builder(
           shrinkWrap: true,
-          physics: const BouncingScrollPhysics(),
+          primary: false,
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: data.length,
           padding: commonListViewBottomPadding,
           itemBuilder: (context, index) {
             final borderRadius = getItemBorderRadius(index, data.length);
             return RepaintBoundary(
               key: listItemKey('home_recommended', index, data[index]),
-              child: SongBar(data[index], true, borderRadius: borderRadius),
+              child: SongBar(
+                data[index],
+                true,
+                borderRadius: borderRadius,
+                preloadArtwork: index < 15,
+              ),
             );
           },
         ),

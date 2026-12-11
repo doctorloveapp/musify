@@ -163,6 +163,55 @@ void main() {
     await temporaryRoot.delete(recursive: true);
   });
 
+  test('real handler sends 2.5s initial buffer to Android without changing other limits', () async {
+    Map? arguments;
+    const channel = MethodChannel('com.ryanheise.just_audio.methods');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'init') {
+            arguments = call.arguments as Map;
+            final id = arguments!['id'];
+            for (final kind in ['events', 'data']) {
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                  .setMockMethodCallHandler(
+                    MethodChannel('com.ryanheise.just_audio.$kind.$id'),
+                    (_) async => null,
+                  );
+            }
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                .setMockMethodCallHandler(
+                  MethodChannel('com.ryanheise.just_audio.methods.$id'),
+                  (call) async {
+                    if (call.method == 'load')
+                      throw PlatformException(
+                        code: '403',
+                        message: 'synthetic load stopped after init',
+                      );
+                    return <String, dynamic>{};
+                  },
+                );
+            return <String, dynamic>{};
+          }
+          return <String, dynamic>{};
+        });
+    final actual = MusifyAudioHandler();
+    try {
+      await expectLater(
+        actual.audioPlayer.setUrl('https://example.com/audio'),
+        throwsA(anything),
+      );
+      final config =
+          arguments!['audioLoadConfiguration']['androidLoadControl'] as Map;
+      expect(config['bufferForPlaybackDuration'], 2500000);
+      expect(config['bufferForPlaybackAfterRebufferDuration'], 3000000);
+      expect(config['maxBufferDuration'], 60000000);
+    } finally {
+      await actual.audioPlayer.dispose();
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    }
+  });
+
   for (final status in ['401', '403']) {
     test(
       'skips simulated $status once and starts the next queue entry',

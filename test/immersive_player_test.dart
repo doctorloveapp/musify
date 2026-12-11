@@ -290,6 +290,12 @@ void main() {
       );
       await mount(tester, row());
       expect(find.byType(CachedSongArtwork), findsOneWidget);
+      final thumbnail = tester
+          .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+          .firstWhere((image) => image.imageUrl == selected);
+      expect(thumbnail.fadeInDuration, Duration.zero);
+      expect(thumbnail.fadeOutDuration, Duration.zero);
+      expect(thumbnail.memCacheWidth, 160);
       expect(
         tester
             .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
@@ -299,6 +305,11 @@ void main() {
       await tester.runAsync(() => setImmersivePlayerEnabled(false));
       await tester.pump();
       expect(find.byType(CachedSongArtwork), findsNothing);
+      final original = tester.widget<CachedNetworkImage>(
+        find.byType(CachedNetworkImage).first,
+      );
+      expect(original.fadeInDuration, const Duration(milliseconds: 500));
+      expect(original.memCacheWidth, 256);
       await tester.runAsync(() => setImmersivePlayerEnabled(true));
       await mount(tester, row(enhanced: false));
       expect(find.byType(CachedSongArtwork), findsNothing);
@@ -311,7 +322,7 @@ void main() {
   );
 
   testWidgets(
-    'mini-player follows shared artwork live without changing audio; Original and local covers preserved',
+    'mini-player keeps its selected cover on play; Original and local covers preserved',
     (tester) async {
       final online = metadata.copyWith(
         id: 'mini-coherence',
@@ -353,7 +364,7 @@ void main() {
             .any((i) => i.imageUrl == selected),
         isFalse,
       );
-      // Simulate the player's completed cover selection, not another lookup.
+      // Metadata enrichment must not replace the identity's selected cover.
       await tester.runAsync(() async {
         await addOrUpdateData<Map>(
           'cache',
@@ -367,6 +378,15 @@ void main() {
         tester
             .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
             .any((i) => i.imageUrl == selected),
+        isFalse,
+      );
+      expect(
+        tester
+            .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
+            .any(
+              (i) =>
+                  i.imageUrl == 'https://is1-ssl.mzstatic.com/mini-before.jpg',
+            ),
         isTrue,
       );
       expect(handler.mediaItem.value, same(online));
@@ -415,7 +435,7 @@ void main() {
 
   for (final type in ['song', 'artist', 'genre']) {
     testWidgets(
-      'radio $type rows reuse player artwork selection live without loading another audio source',
+      'radio $type rows keep the same selected artwork when playback starts without audio reload',
       (tester) async {
         final item = MediaItem(
           id: 'radio-coherence-$type',
@@ -469,14 +489,18 @@ void main() {
           );
           expect(
             await PlayerArtworkResolver.instance.resolve(item),
-            Uri.parse(selected),
+            Uri.parse('https://is1-ssl.mzstatic.com/radio-before-$type.jpg'),
           );
         });
         await tester.pump();
         expect(
           tester
               .widgetList<CachedNetworkImage>(find.byType(CachedNetworkImage))
-              .any((image) => image.imageUrl == selected),
+              .any(
+                (image) =>
+                    image.imageUrl ==
+                    'https://is1-ssl.mzstatic.com/radio-before-$type.jpg',
+              ),
           true,
         );
         expect(player.loads, loads);
@@ -824,7 +848,10 @@ void main() {
     'late artwork is ignored after track changes or player disposal',
     (tester) async {
       final service = ControlledArtworkResolver();
-      final current = ValueNotifier(metadata);
+      final remote = metadata.copyWith(
+        artUri: Uri.parse('https://i.ytimg.com/vi/abcdefghijk/default.jpg'),
+      );
+      final current = ValueNotifier(remote);
       await mount(
         tester,
         Scaffold(
@@ -843,18 +870,22 @@ void main() {
                 : provider;
             return source is FileImage ? source.file.uri.toString() : '';
           }).toList();
-      current.value = metadata.copyWith(id: 'second', title: 'Second song');
+      current.value = remote.copyWith(id: 'second', title: 'Second song');
       await tester.pump();
       service.pending[metadata.id]!.complete(Uri.file(darkCover.path));
       await tester.pump();
       await tester.pump();
-      expect(filePaths(), contains(brightCover.uri.toString()));
+      expect(filePaths(), isEmpty);
+      expect(
+        find.byKey(const ValueKey('immersive-artwork-loading')),
+        findsOneWidget,
+      );
       expect(filePaths(), isNot(contains(darkCover.uri.toString())));
       service.pending['second']!.complete(Uri.file(darkCover.path));
       await tester.pump();
       await tester.pump();
       expect(filePaths(), contains(darkCover.uri.toString()));
-      current.value = metadata.copyWith(id: 'third', title: 'Third song');
+      current.value = remote.copyWith(id: 'third', title: 'Third song');
       await tester.pump();
       await finish(tester);
       service.pending['third']!.complete(Uri.file(darkCover.path));

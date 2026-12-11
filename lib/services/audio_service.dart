@@ -64,7 +64,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
           audioLoadConfiguration: const AudioLoadConfiguration(
             androidLoadControl: AndroidLoadControl(
               maxBufferDuration: Duration(seconds: 60),
-              bufferForPlaybackDuration: Duration(milliseconds: 500),
+              // Use the native 2.5s initial buffer; retain the existing rebuffer policy.
               bufferForPlaybackAfterRebufferDuration: Duration(seconds: 3),
             ),
           ),
