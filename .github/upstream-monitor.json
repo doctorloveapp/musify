@@ -2,8 +2,8 @@
   "schema_version": 1,
   "repository": "gokadzev/Musify",
   "branch": "master",
-  "baseline_commit": "79c1f48b3cc9e8d9fd965df3b0f761d984cf6e64",
-  "baseline_note": "Revisione del 12 dicembre 2026. I due servizi segnalati coincidono con lo snapshot 96c79e5d gia valutato. Le correzioni pertinenti alla cache degli URL sono gia nel fork dalla 11.8.4. I 14 commit successivi non cambiano i file monitorati.",
+  "baseline_commit": "e4cd73ffef4286bc050ec7ec06840adf4d09f7ba",
+  "baseline_note": "Revisione del 24 dicembre 2026. Il file monitorato cambia il comando Precedente nella coda e con Ripeti tutto. Correzione pertinente al fork, rinviata alla prossima release.",
   "watched_paths": [
     "packages/youtube_explode_dart/lib/",
     "packages/youtube_music_explode_dart/lib/",
