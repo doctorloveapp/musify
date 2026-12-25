@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Vorübergehendes Wiedergabeproblem. Warteschlange pausiert.",
   "startSongRadio": "Radio zum Titel starten",
   "radioLoading": "Radio wird erstellt…",
   "radioCancelled": "Radio abgebrochen. Die Wiedergabe bleibt unverändert.",

@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Tillfälligt uppspelningsproblem. Kön har pausats.",
   "startSongRadio": "Starta låtradio",
   "radioLoading": "Skapar din radio…",
   "radioCancelled": "Radion avbröts. Uppspelningen är oförändrad.",

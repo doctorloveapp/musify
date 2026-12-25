@@ -36,10 +36,12 @@ import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_audio_permission.dart';
 import 'package:musify/services/local_audio_service.dart';
+import 'package:musify/services/playback_diagnostics.dart';
 import 'package:musify/services/playback_error_recovery.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/song_radio_service.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:musify/services/youtube_filter_advice.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:musify/utilities/map_utils.dart';
@@ -198,6 +200,23 @@ class MusifyAudioHandler extends BaseAudioHandler {
   final _skippedPlaybackErrors = StreamController<void>.broadcast();
 
   Stream<void> get skippedPlaybackErrors => _skippedPlaybackErrors.stream;
+  final _playbackHolds = StreamController<int>.broadcast();
+  Stream<int> get playbackHolds => _playbackHolds.stream;
+  ({int attempt, String entryId})? _heldPlayback;
+
+  bool isPlaybackHeld(int attempt) =>
+      _heldPlayback?.attempt == attempt &&
+      attempt == _songTransitionCounter &&
+      _currentQueueIndex >= 0 &&
+      _currentQueueIndex < _queueList.length &&
+      _heldPlayback?.entryId ==
+          _queueEntryIds.ensureId(_queueList[_currentQueueIndex]);
+
+  Future<void> retryHeldPlayback(int attempt) async {
+    if (!isPlaybackHeld(attempt)) return;
+    _heldPlayback = null;
+    await _playFromQueue(_currentQueueIndex);
+  }
 
   static const int _maxHistorySize = 50;
   static const int _queueLookahead = 3;
@@ -209,8 +228,9 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   static const String _recentMediaIdPrefix = 'recent:';
 
-  int _activePreloadCount = 0;
-  final Set<String> _preloadingYtIds = <String>{};
+  int _preloadGeneration = 0;
+  final _preloads = <String, Future<void>>{};
+  int? _retriedRuntimeAttempt;
   final Set<String> _preloadedYtIds = <String>{};
 
   late final Stream<PositionData> _positionDataStream =
@@ -295,9 +315,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
             }
             _updatePlaybackState();
           },
-          onError: (error, stackTrace) {
-            _logStreamError('Playback event stream error', error, stackTrace);
-          },
+          onError: (Object error, StackTrace _) =>
+              logger.audioEvent('player.event_error', error: error),
         );
 
     audioPlayer.errorStream.listen(
@@ -893,12 +912,88 @@ class MusifyAudioHandler extends BaseAudioHandler {
     // A user changing tracks can interrupt an in-flight load; that is not an
     // unavailable track and must never skip the newly selected song.
     if (error is PlayerInterruptedException) return;
-    _logStreamError('Playback failed', error, stackTrace);
+    logger.audioEvent(
+      'player.failed',
+      attempt: _songTransitionCounter,
+      error: error,
+    );
     if (_currentLoadingIndex == -1 && !_recoverRuntimeErrors) return;
     _lastError = error.toString();
     // Loading errors are handled after URL refresh/offline fallback finishes.
     if (_currentLoadingIndex == -1 && _playerSourceMatchesCurrentSong()) {
-      unawaited(_handlePlaybackError(attempt: _songTransitionCounter));
+      unawaited(_recoverStreamOrSkip(error, _songTransitionCounter));
+    }
+  }
+
+  Future<void> _recoverStreamOrSkip(Object error, int attempt) async {
+    final song = _queueList[_currentQueueIndex];
+    final id = song['ytid']?.toString();
+    final source = audioPlayer.sequenceState.currentSource;
+    if (_retriedRuntimeAttempt == attempt ||
+        !isTemporaryStreamError(error) ||
+        offlineMode.value ||
+        isDeviceLocalSong(song) ||
+        song['isLive'] == true ||
+        id == null ||
+        id.isEmpty ||
+        source is! UriAudioSource ||
+        source.uri.scheme != 'https') {
+      return _handlePlaybackError(attempt: attempt, error: error);
+    }
+    // Reserve this transition before awaiting: native errors can arrive twice.
+    _retriedRuntimeAttempt = attempt;
+    logger.audioEvent('runtime.retry', id: id, attempt: attempt, error: error);
+    _preloadGeneration++;
+    _recoverRuntimeErrors = false;
+    _currentLoadingIndex = _currentQueueIndex;
+    _currentLoadingTransitionId = attempt;
+    final position = audioPlayer.position;
+    bool active() => !_isStaleTransition(attempt) && !offlineMode.value;
+    try {
+      // just_audio retains the playing intent after some source failures.
+      // Clear it before replacing the source so a late load cannot auto-play.
+      await audioPlayer.pause();
+      if (!active()) return;
+      await invalidateSongStreamCache(id);
+      if (!active()) return;
+      final url = await resolveOnlineUrl(song);
+      if (!active()) return;
+      if (url != null) {
+        final next = await buildAudioSource(song, url, false);
+        if (!active()) return;
+        if (next is UriAudioSource) {
+          await audioPlayer
+              .setAudioSource(next, initialPosition: position)
+              .timeout(_songTransitionTimeout);
+          if (!active()) return;
+          _lastError = null;
+          _currentLoadingIndex = -1;
+          _currentLoadingTransitionId = -1;
+          await _resumePlayback();
+          if (attempt == _songTransitionCounter && audioPlayer.playing) {
+            logger.audioEvent('runtime.resumed', id: id, attempt: attempt);
+            _preloadUpcomingSongs();
+          }
+          return;
+        }
+      }
+    } catch (e) {
+      if (e is PlayerInterruptedException) return;
+      error = e;
+    } finally {
+      if (!_isStaleTransition(attempt)) {
+        _currentLoadingIndex = -1;
+        _currentLoadingTransitionId = -1;
+      }
+    }
+    if (attempt == _songTransitionCounter && !offlineMode.value) {
+      logger.audioEvent(
+        'runtime.failed',
+        id: id,
+        attempt: attempt,
+        error: error,
+      );
+      await _handlePlaybackError(attempt: attempt, error: error);
     }
   }
 
@@ -912,7 +1007,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
     return null;
   }
 
-  Future<void> _handlePlaybackError({required int attempt}) async {
+  Future<void> _handlePlaybackError({
+    required int attempt,
+    Object? error,
+  }) async {
     if (attempt != _songTransitionCounter ||
         _currentQueueIndex < 0 ||
         _currentQueueIndex >= _queueList.length)
@@ -920,10 +1018,14 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
     // Only a terminal error of the active track, never background prefetch.
     final failedSong = _queueList[_currentQueueIndex];
+    final failure = offlineMode.value || isDeviceLocalSong(failedSong)
+        ? PlaybackFailure.track
+        : classifyStreamFailure(error);
     youtubeFilterAdvice.report(
       'Stream non riproducibile',
       filtersEnabled: advancedYouTubeStreamFilters.value,
       online:
+          failure == PlaybackFailure.track &&
           !isDeviceLocalSong(failedSong) &&
           !isSongAlreadyOffline(failedSong['ytid']) &&
           !offlineMode.value &&
@@ -931,10 +1033,28 @@ class MusifyAudioHandler extends BaseAudioHandler {
     );
     final entryId = _queueEntryIds.ensureId(_queueList[_currentQueueIndex]);
     final nextEntryId = _nextErrorRecoveryEntryId();
+    void decision(String event) => logger.audioEvent(
+      event,
+      id: failedSong['ytid'],
+      attempt: attempt,
+      error: error,
+      consecutive: _playbackErrorRecovery.temporaryFailures,
+    );
     _recoverRuntimeErrors = false;
     try {
       await _playbackErrorRecovery.handle(
         attempt: attempt,
+        failure: failure,
+        onHold: () {
+          decision(
+            failure == PlaybackFailure.rateLimited
+                ? 'queue.rate_limit'
+                : 'queue.hold',
+          );
+          _preloadGeneration++;
+          _heldPlayback = (attempt: attempt, entryId: entryId);
+          _playbackHolds.add(attempt);
+        },
         entryId: entryId,
         nextEntryId: nextEntryId,
         isEnabled: () => skipUnplayableSongs.value,
@@ -947,7 +1067,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
           await audioPlayer.pause();
           _updatePlaybackState(force: true);
         },
-        onSkip: () => _skippedPlaybackErrors.add(null),
+        onSkip: () {
+          decision('queue.skip');
+          _skippedPlaybackErrors.add(null);
+        },
         skipToNext: () async {
           if (_nextErrorRecoveryEntryId() == nextEntryId) {
             await skipToNext(fromPlaybackError: true);
@@ -1160,20 +1283,6 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
         for (final ytid in oldPreloadedSongs) {
           _preloadedYtIds.remove(ytid);
-        }
-
-        final stalePreloadingEntries = _preloadingYtIds
-            .where((ytid) => !queueYtIds.contains(ytid))
-            .toList();
-
-        for (final ytid in stalePreloadingEntries) {
-          _preloadingYtIds.remove(ytid);
-        }
-
-        if (oldPreloadedSongs.isNotEmpty || stalePreloadingEntries.isNotEmpty) {
-          logger.log(
-            'Cleaned up ${oldPreloadedSongs.length + stalePreloadingEntries.length} old preload entries',
-          );
         }
       } catch (e, stackTrace) {
         logger.log(
@@ -1501,12 +1610,16 @@ class MusifyAudioHandler extends BaseAudioHandler {
       return;
     }
 
+    // Retire pending lookahead work; existing lookups stay available to play.
+    _heldPlayback = null;
+    _preloadGeneration++;
     // Start new transition
     _songTransitionCounter++;
     final currentTransitionId = _songTransitionCounter;
     _currentLoadingIndex = index;
     _currentLoadingTransitionId = currentTransitionId;
     var failed = false;
+    Object? terminalError;
 
     try {
       _currentQueueIndex = index;
@@ -1543,9 +1656,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
           failed = true;
         }
       }
-    } catch (e, stackTrace) {
-      logger.log('Error playing from queue', error: e, stackTrace: stackTrace);
+    } catch (e) {
+      logger.audioEvent('queue.failed', attempt: currentTransitionId, error: e);
       if (e is! PlayerInterruptedException) {
+        terminalError = e;
         _lastError = e.toString();
         failed = true;
       }
@@ -1556,98 +1670,63 @@ class MusifyAudioHandler extends BaseAudioHandler {
         _currentLoadingTransitionId = -1;
       }
     }
-    if (failed) await _handlePlaybackError(attempt: currentTransitionId);
+    if (failed)
+      await _handlePlaybackError(
+        attempt: currentTransitionId,
+        error: terminalError,
+      );
   }
 
   void _preloadUpcomingSongs() {
-    // Don't attempt to preload while offline mode is enabled
-    if (offlineMode.value) return;
-
-    Future.microtask(() async {
-      try {
-        final songsToPreload = <Map>[];
-
-        for (var i = 1; i <= _queueLookahead; i++) {
-          final nextIndex = _currentQueueIndex + i;
-          if (nextIndex < _queueList.length) {
-            final nextSong = _queueList[nextIndex];
-            final ytid = nextSong['ytid'];
-
-            if (ytid != null &&
-                !isDeviceLocalSong(nextSong) &&
-                !isSongAlreadyOffline(ytid) &&
-                !_preloadedYtIds.contains(ytid) &&
-                !_preloadingYtIds.contains(ytid)) {
-              songsToPreload.add(nextSong);
-            }
-          }
-        }
-
-        await _preloadSongsSequentially(songsToPreload);
-      } catch (e, stackTrace) {
-        logger.log(
-          'Error in _preloadUpcomingSongs',
-          error: e,
-          stackTrace: stackTrace,
-        );
-      }
-    });
+    final generation = ++_preloadGeneration;
+    unawaited(_fillPreloadWindow(generation));
   }
 
-  Future<void> _preloadSongsSequentially(List<Map> songsToPreload) async {
-    for (final song in songsToPreload) {
-      while (_activePreloadCount >= _maxConcurrentPreloads) {
-        await Future.delayed(const Duration(milliseconds: 100));
+  Future<void> _fillPreloadWindow(int generation) async {
+    try {
+      for (var offset = 1; offset <= _queueLookahead; offset++) {
+        while (_preloads.length >= _maxConcurrentPreloads) {
+          await Future.any(_preloads.values.toList());
+          if (generation != _preloadGeneration) return;
+        }
+        if (generation != _preloadGeneration || offlineMode.value) return;
+        final index = _currentQueueIndex + offset;
+        if (index >= _queueList.length) return;
+        final song = _queueList[index];
+        final id = song['ytid']?.toString();
+        if (id == null ||
+            id.isEmpty ||
+            isDeviceLocalSong(song) ||
+            song['isLive'] == true ||
+            isSongAlreadyOffline(id) ||
+            _preloadedYtIds.contains(id) ||
+            _preloads.containsKey(id))
+          continue;
+        _preloads[id] = _preloadSingleSongControlled(song, id, generation);
       }
-
-      final ytid = song['ytid'];
-      if (ytid == null || _preloadingYtIds.contains(ytid)) {
-        continue;
-      }
-
-      unawaited(_preloadSingleSongControlled(song));
+    } catch (e) {
+      logger.audioEvent('preload.window_failed', error: e);
     }
   }
 
-  Future<void> _preloadSingleSongControlled(Map nextSong) async {
-    if (isDeviceLocalSong(nextSong)) return;
-    final ytid = nextSong['ytid'];
-    if (ytid == null) return;
-
-    _preloadingYtIds.add(ytid);
-    _activePreloadCount++;
-    String? preloadUrl;
-
+  Future<void> _preloadSingleSongControlled(
+    Map song,
+    String id,
+    int generation,
+  ) async {
     try {
-      // Don't attempt to fetch remote streams while offline mode is enabled
-      if (offlineMode.value) {
-        logger.log('Offline mode enabled; skipping preload for $ytid');
-        preloadUrl = null;
-      } else {
-        // fetchSongStreamUrl handles caching, freshness checks, and validation
-        preloadUrl = await fetchSongStreamUrl(ytid, nextSong['isLive'] ?? false)
-            .timeout(
-              const Duration(seconds: 8),
-              onTimeout: () {
-                logger.log('Preload timeout for song $ytid');
-                return null;
-              },
-            );
+      // Hold the slot for the actual lookup. Playback joins it without waiting
+      // for a free preload slot, even after the former 8-second cutoff.
+      final url = await resolveOnlineUrl(song);
+      if (generation == _preloadGeneration && url != null && url.isNotEmpty) {
+        _preloadedYtIds.add(id);
       }
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error preloading song $ytid',
-        error: e,
-        stackTrace: stackTrace,
-      );
+      if (url == null || url.isEmpty)
+        logger.audioEvent('preload.empty', id: id);
+    } catch (e) {
+      logger.audioEvent('preload.failed', id: id, error: e);
     } finally {
-      _preloadingYtIds.remove(ytid);
-      if (_activePreloadCount > 0) {
-        _activePreloadCount--;
-      }
-      if (preloadUrl != null && preloadUrl.isNotEmpty) {
-        _preloadedYtIds.add(ytid);
-      }
+      unawaited(_preloads.remove(id));
     }
   }
 
@@ -2497,7 +2576,14 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
+    if (isPlaybackHeld(_songTransitionCounter)) {
+      return retryHeldPlayback(_songTransitionCounter);
+    }
     _playbackErrorRecovery.reset();
+    await _resumePlayback();
+  }
+
+  Future<void> _resumePlayback() async {
     _recoverRuntimeErrors = true;
     try {
       if (audioPlayer.audioSource == null) {
@@ -2513,11 +2599,6 @@ class MusifyAudioHandler extends BaseAudioHandler {
       final playbackAttempt = _songTransitionCounter;
       unawaited(
         audioPlayer.play().catchError((Object e, StackTrace stackTrace) {
-          logger.log(
-            'Error starting playback',
-            error: e,
-            stackTrace: stackTrace,
-          );
           if (playbackAttempt == _songTransitionCounter) {
             _reportPlayerError(e, stackTrace);
           }
@@ -2525,7 +2606,6 @@ class MusifyAudioHandler extends BaseAudioHandler {
       );
       listeningStatsService.resumeListeningSession(currentSong: currentSong);
     } catch (e, stackTrace) {
-      logger.log('Error in play()', error: e, stackTrace: stackTrace);
       _reportPlayerError(e, stackTrace);
     }
   }
@@ -2589,8 +2669,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   void _resetPreloadingState() {
-    _activePreloadCount = 0;
-    _preloadingYtIds.clear();
+    _preloadGeneration++;
     _preloadedYtIds.clear();
   }
 
@@ -2670,6 +2749,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   Future<bool> playSong(Map song, {String? mediaId, int? transitionId}) async {
+    _heldPlayback = null;
     try {
       final songData = cloneMap(song);
 
@@ -2737,8 +2817,16 @@ class MusifyAudioHandler extends BaseAudioHandler {
         mediaId: mediaId,
         transitionId: transitionId,
       );
-    } catch (e, stackTrace) {
-      logger.log('Error playing song', error: e, stackTrace: stackTrace);
+    } catch (e) {
+      logger.audioEvent(
+        'load.failed',
+        id: song['ytid'],
+        attempt: transitionId,
+        error: e,
+      );
+      if (transitionId != null &&
+          classifyStreamFailure(e) != PlaybackFailure.track)
+        rethrow;
       _lastError = e.toString();
       return false;
     }
@@ -2819,8 +2907,12 @@ class MusifyAudioHandler extends BaseAudioHandler {
       return _getOfflineSongUrl(song);
     }
 
-    return fetchSongStreamUrl(song['ytid'], song['isLive'] ?? false);
+    return resolveOnlineUrl(song);
   }
+
+  @protected
+  Future<String?> resolveOnlineUrl(Map song) =>
+      fetchSongStreamUrl(song['ytid'], song['isLive'] ?? false);
 
   Future<String?> _getOfflineSongUrl(Map song) async {
     final audioPath = song['audioPath']?.toString();
@@ -2834,7 +2926,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
       return audioPath;
     }
 
-    logger.log('Offline audio file not found: $audioPath');
+    logger.audioEvent('offline.missing', id: song['ytid']);
 
     final offlineSong = userOfflineSongs.value.firstWhere(
       (s) => s['ytid'] == song['ytid'],
@@ -2922,14 +3014,13 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
       _updatePlaybackState();
 
-      Future.delayed(const Duration(seconds: 2), _preloadUpcomingSongs);
-
       return true;
-    } catch (e, stackTrace) {
-      logger.log(
-        'Error setting audio source',
+    } catch (e) {
+      logger.audioEvent(
+        'source.failed',
+        id: song['ytid'],
+        attempt: transitionId,
         error: e,
-        stackTrace: stackTrace,
       );
       if (e is PlayerInterruptedException || _isStaleTransition(transitionId)) {
         return false;
@@ -2955,19 +3046,21 @@ class MusifyAudioHandler extends BaseAudioHandler {
         );
       }
 
-      if (allowOnlineRetry) {
+      if (allowOnlineRetry &&
+          !(e is PlayerException && e.code == 429) &&
+          !RegExp(r'\b429\b').hasMatch(e.toString())) {
         if (offlineMode.value) {
           _lastError = e.toString();
           return false;
         }
         final songId = song['ytid']?.toString();
         if (songId != null && songId.isNotEmpty) {
+          logger.audioEvent('source.retry', id: songId, attempt: transitionId);
           await invalidateSongStreamCache(songId);
+          if (_isStaleTransition(transitionId) || offlineMode.value)
+            return false;
 
-          final refreshedUrl = await fetchSongStreamUrl(
-            songId,
-            song['isLive'] ?? false,
-          );
+          final refreshedUrl = await resolveOnlineUrl(song);
 
           if (refreshedUrl != null && refreshedUrl.isNotEmpty) {
             final refreshedSource = await buildAudioSource(
@@ -2977,7 +3070,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
             );
 
             if (refreshedSource != null) {
-              return _setAudioSourceAndPlay(
+              final recovered = await _setAudioSourceAndPlay(
                 song,
                 refreshedSource,
                 refreshedUrl,
@@ -2986,11 +3079,18 @@ class MusifyAudioHandler extends BaseAudioHandler {
                 allowOnlineRetry: false,
                 transitionId: transitionId,
               );
+              logger.audioEvent(
+                recovered ? 'source.recovered' : 'source.retry_failed',
+                id: songId,
+                attempt: transitionId,
+              );
+              return recovered;
             }
           }
         }
       }
 
+      if (classifyStreamFailure(e) != PlaybackFailure.track) rethrow;
       _lastError = e.toString();
       return false;
     }

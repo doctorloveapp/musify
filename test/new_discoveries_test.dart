@@ -206,7 +206,12 @@ void main() {
           80,
           (i) => freshSong(i, artist: 'Artist ${i ~/ 20}'),
         );
-        controller = make(FakeDiscoveriesCatalog((_) async => songs));
+        // This checks variety. Keep the 60 ms deadline for the timeout tests
+        // without making this assertion depend on parallel test runner load.
+        controller = make(
+          FakeDiscoveriesCatalog((_) async => songs),
+          budget: const Duration(seconds: 2),
+        );
         await controller.refresh();
         expect(controller.items, hasLength(12));
         expect(controller.items.map((s) => s['artist']).toSet(), hasLength(4));

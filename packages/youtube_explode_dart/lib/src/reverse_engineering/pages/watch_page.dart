@@ -50,9 +50,21 @@ class WatchPage extends YoutubePage<WatchPageInitialData> {
   ///
   bool get isOk => root.body?.querySelector('#player') != null;
 
-  ///
-  bool get isVideoAvailable =>
-      root.querySelector('meta[property="og:url"]') != null;
+  /// Open Graph metadata is optional. Only trust an embedded playable
+  /// response for this exact video when the usual marker is absent.
+  bool get isVideoAvailable {
+    if (root.querySelector('meta[property="og:url"]') != null) return true;
+    final response = playerResponse;
+    final id = response?.root.getJson<String>('videoDetails/videoId');
+    if (id != null && id != videoId.value) {
+      throw TransientFailureException('Watch page video ID mismatch.');
+    }
+    if (response == null || response.playabilityStatus.isEmpty ||
+        (response.isVideoPlayable && id == null)) {
+      throw TransientFailureException('Incomplete watch page player response.');
+    }
+    return response.isVideoPlayable;
+  }
 
   ///
   int get videoLikeCount =>
@@ -155,7 +167,7 @@ class WatchPage extends YoutubePage<WatchPageInitialData> {
     return retry(httpClient, () async {
       final req = await httpClient.get(url, headers: headers, validate: true);
 
-      final cookieHeader = req.headers['set-cookie']!;
+      final cookieHeader = req.headers['set-cookie'] ?? '';
       final matches = cookiesExp.allMatches(cookieHeader);
       final cookies = Map.fromEntries(
           matches.map((e) => MapEntry(e.group(1)!, e.group(2)!)))

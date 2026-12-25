@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Átmeneti lejátszási hiba. A lejátszási sor szünetel.",
   "startSongRadio": "Dalrádió indítása",
   "radioLoading": "Rádió összeállítása…",
   "radioCancelled": "Rádió megszakítva. A lejátszás változatlan.",

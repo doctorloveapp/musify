@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "일시적인 재생 오류로 대기열을 일시 중지했습니다.",
   "startSongRadio": "이 곡으로 라디오 시작",
   "radioLoading": "라디오를 만드는 중…",
   "radioCancelled": "라디오가 취소되었습니다. 재생은 변경되지 않았습니다.",

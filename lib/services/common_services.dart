@@ -29,11 +29,14 @@ import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/download_task.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/lyrics_manager.dart';
+import 'package:musify/services/playback_diagnostics.dart';
+import 'package:musify/services/playback_error_recovery.dart';
 import 'package:musify/services/playlists_manager.dart';
 import 'package:musify/services/proxy_manager.dart';
 import 'package:musify/services/recommendation_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/static_lyrics_service.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:musify/services/stream_url_cache.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:musify/utilities/app_utils.dart';
@@ -113,6 +116,7 @@ const Duration _manifestTimeout = Duration(seconds: 30);
 Future<StreamManifest?> _fetchStreamManifest(
   String songId, {
   required bool advancedEnabled,
+  required bool Function() current,
 }) async {
   if (useProxy.value) {
     return ProxyManager()
@@ -120,11 +124,26 @@ Future<StreamManifest?> _fetchStreamManifest(
         .timeout(_manifestTimeout);
   }
 
-  return youtubeStreamPolicy.resolveManifest(
-    ytClient,
-    songId,
-    advancedEnabled: advancedEnabled,
-    timeout: _manifestTimeout,
+  return recoverStreamLookup<StreamManifest>(
+    first: () => youtubeStreamPolicy.resolveManifest(
+      ytClient,
+      songId,
+      advancedEnabled: advancedEnabled,
+      timeout: const Duration(seconds: 20),
+    ),
+    onRetry: (error) =>
+        logger.audioEvent('manifest.retry', id: songId, error: error),
+    retry: (client) async {
+      final result = await youtubeStreamPolicy.resolveManifest(
+        client,
+        songId,
+        advancedEnabled: advancedEnabled,
+        timeout: const Duration(seconds: 8),
+      );
+      if (current()) logger.audioEvent('manifest.recovered', id: songId);
+      return result;
+    },
+    current: () => current() && !offlineMode.value && !useProxy.value,
   );
 }
 
@@ -607,6 +626,19 @@ Future<void> getSimilarSong(String songYtId) async {
 /// caller that needs the stream itself (bitrate, codec) would fetch the
 /// manifest again right after playback already resolved it.
 final _selectedAudioStreams = SelectedAudioStreamCache();
+final _streamLookups = StreamRequests<AudioOnlyStreamInfo>();
+final _urlLookups = StreamRequests<String>();
+
+StreamKey _streamKey(String id, bool advanced) => (
+  id: id,
+  advanced: advanced,
+  quality: audioQualitySetting.value,
+  proxy: useProxy.value,
+);
+
+bool _stillActive(StreamKey key) =>
+    !offlineMode.value &&
+    key == _streamKey(key.id, advancedYouTubeStreamFilters.value);
 
 String _selectedAudioStreamKey(
   String songId, {
@@ -652,21 +684,28 @@ void _cacheSelectedAudioStream(
 /// Drops both cached forms of a song's stream, so the next request resolves
 /// it again. Used when a cached URL turns out to be dead.
 Future<void> invalidateSongStreamCache(String songId) async {
+  _streamLookups.invalidate(songId);
+  _urlLookups.invalidate(songId);
+  final deletes = <Future<void>>[];
   for (final advanced in [false, true]) {
     _selectedAudioStreams.remove(
       _selectedAudioStreamKey(songId, advancedEnabled: advanced),
     );
-    await deleteData(
-      'cache',
-      _streamUrlCacheKey(songId, advancedEnabled: advanced),
+    deletes.add(
+      deleteData(
+        'cache',
+        _streamUrlCacheKey(songId, advancedEnabled: advanced),
+      ),
     );
   }
+  await Future.wait(deletes);
 }
 
 /// Fetches the best available audio stream for a song.
 Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
   String? songId, {
   bool? advancedEnabled,
+  bool propagateStreamFailures = false,
 }) async {
   final advanced = advancedEnabled ?? advancedYouTubeStreamFilters.value;
   try {
@@ -679,41 +718,45 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
       songId,
       advancedEnabled: advanced,
     );
-    if (cachedStream != null) return cachedStream;
-
-    final manifest = await _fetchStreamManifest(
-      songId,
-      advancedEnabled: advanced,
-    );
-    final audioStream = manifest?.audioOnly;
-    if (audioStream == null || audioStream.isEmpty) {
-      logger.log('fetchBestAudioStream: no audio streams for $songId');
-      return null;
+    if (cachedStream != null) {
+      logger.audioEvent('source.ram', id: songId);
+      return cachedStream;
     }
 
-    final selectedStream = selectAudioOnlyStreamForQuality(audioStream);
-    if (selectedStream == null) {
-      logger.log(
-        'fetchBestAudioStream: no compatible audio streams for $songId',
+    final key = _streamKey(songId, advanced);
+    return await _streamLookups.run(key, (current) async {
+      if (!_stillActive(key)) return null;
+      logger.audioEvent('source.network', id: songId);
+      final manifest = await _fetchStreamManifest(
+        songId,
+        current: () => current() && _stillActive(key),
+        advancedEnabled: advanced,
       );
-      return null;
-    }
+      final audioStream = manifest?.audioOnly;
+      if (audioStream == null || audioStream.isEmpty) {
+        logger.log('fetchBestAudioStream: no audio streams for $songId');
+        return null;
+      }
 
-    _cacheSelectedAudioStream(
-      songId,
-      selectedStream,
-      advancedEnabled: advanced,
-    );
-    return selectedStream;
-  } on TimeoutException catch (_) {
-    logger.log('fetchBestAudioStream request timed out for $songId');
-    return null;
-  } catch (e, stackTrace) {
-    logger.log(
-      'Error while fetching best audio stream',
-      error: e,
-      stackTrace: stackTrace,
-    );
+      final selectedStream = selectAudioOnlyStreamForQuality(audioStream);
+      if (selectedStream == null) {
+        logger.log(
+          'fetchBestAudioStream: no compatible audio streams for $songId',
+        );
+        return null;
+      }
+
+      if (!current() || !_stillActive(key)) return null;
+      _cacheSelectedAudioStream(
+        songId,
+        selectedStream,
+        advancedEnabled: advanced,
+      );
+      return selectedStream;
+    });
+  } catch (e) {
+    if (propagateStreamFailures) rethrow;
+    logger.audioEvent('manifest.failed', id: songId, error: e);
     return null;
   }
 }
@@ -733,46 +776,48 @@ Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
 
     const _cacheDuration = Duration(hours: 3);
     final advanced = advancedYouTubeStreamFilters.value;
-    final cacheKey = _streamUrlCacheKey(songId, advancedEnabled: advanced);
+    final key = _streamKey(songId, advanced);
+    return await _urlLookups.run(key, (current) async {
+      if (!_stillActive(key)) return null;
+      final cacheKey = _streamUrlCacheKey(songId, advancedEnabled: advanced);
 
-    // Try to get from cache
-    final cachedUrl = await _streamUrlCache.read(
-      cacheKey,
-      maxAge: _cacheDuration,
-      advancedEnabled: advanced,
-    );
-    if (cachedUrl != null) {
-      return cachedUrl;
-    }
+      // Try to get from cache
+      final cachedUrl = await _streamUrlCache.read(
+        cacheKey,
+        maxAge: _cacheDuration,
+        advancedEnabled: advanced,
+      );
+      if (!current() || !_stillActive(key)) return null;
+      if (cachedUrl != null) {
+        logger.audioEvent('source.url_cache', id: songId);
+        return cachedUrl;
+      }
 
-    // Get fresh URL, reusing the stream already resolved for this song.
-    final selectedStream = await fetchBestAudioStream(
-      songId,
-      advancedEnabled: advanced,
-    );
-    if (selectedStream == null) {
-      logger.log('fetchSongStreamUrl: no audio streams for $songId');
-      return null;
-    }
+      // Get fresh URL, reusing the stream already resolved for this song.
+      final selectedStream = await fetchBestAudioStream(
+        songId,
+        advancedEnabled: advanced,
+        propagateStreamFailures: true,
+      );
+      if (!current() || !_stillActive(key)) return null;
+      if (selectedStream == null) {
+        logger.log('fetchSongStreamUrl: no audio streams for $songId');
+        return null;
+      }
 
-    final url = selectedStream.url.toString();
+      final url = selectedStream.url.toString();
 
-    final dynamic cacheValue = advanced
-        ? youtubeStreamPolicy.cacheRecord(selectedStream.url)
-        : url;
-    if (cacheValue == null) return null;
-    await addOrUpdateData<dynamic>('cache', cacheKey, cacheValue);
+      final dynamic cacheValue = advanced
+          ? youtubeStreamPolicy.cacheRecord(selectedStream.url)
+          : url;
+      if (cacheValue == null) return null;
+      await addOrUpdateData<dynamic>('cache', cacheKey, cacheValue);
 
-    return url;
-  } on TimeoutException catch (_) {
-    logger.log('fetchSongStreamUrl request timed out for $songId');
-    return null;
-  } catch (e, stackTrace) {
-    logger.log(
-      'Error in fetchSongStreamUrl for $songId:',
-      error: e,
-      stackTrace: stackTrace,
-    );
+      return url;
+    });
+  } catch (e) {
+    logger.audioEvent('stream.failed', id: songId, error: e);
+    if (classifyStreamFailure(e) != PlaybackFailure.track) rethrow;
     return null;
   }
 }

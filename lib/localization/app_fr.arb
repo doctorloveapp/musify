@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Problème temporaire de lecture. File d’attente en pause.",
   "startSongRadio": "Lancer la radio du titre",
   "radioLoading": "Création de votre radio…",
   "radioCancelled": "Radio annulée. La lecture reste inchangée.",

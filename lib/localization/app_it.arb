@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Problema temporaneo di riproduzione. Coda in pausa.",
   "startSongRadio": "Avvia radio dal brano",
   "radioLoading": "Creazione della radio…",
   "radioCancelled": "Radio annullata. La riproduzione non è stata modificata.",

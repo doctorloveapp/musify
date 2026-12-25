@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Problema temporal de reproducción. Cola en pausa.",
   "startSongRadio": "Iniciar radio de la canción",
   "radioLoading": "Creando tu radio…",
   "radioCancelled": "Radio cancelada. La reproducción no ha cambiado.",

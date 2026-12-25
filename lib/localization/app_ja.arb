@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "一時的な再生エラーのため、キューを一時停止しました。",
   "startSongRadio": "この曲のラジオを開始",
   "radioLoading": "ラジオを作成しています…",
   "radioCancelled": "ラジオをキャンセルしました。再生は変更されていません。",

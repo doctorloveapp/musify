@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "播放暂时出现问题，队列已暂停。",
   "startSongRadio": "播放歌曲电台",
   "radioLoading": "正在创建电台…",
   "radioCancelled": "已取消电台，当前播放保持不变。",

@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Tymczasowy problem z odtwarzaniem. Kolejka wstrzymana.",
   "startSongRadio": "Uruchom radio utworu",
   "radioLoading": "Tworzenie radia…",
   "radioCancelled": "Anulowano radio. Odtwarzanie pozostaje bez zmian.",

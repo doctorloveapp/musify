@@ -18,6 +18,9 @@ import 'package:rxdart/rxdart.dart';
 /// Keeps just_audio's real source/sequence metadata while replacing only the
 /// native transport. play() stays pending until pause(), just like the device.
 class _SimulatedAudioPlayer extends AudioPlayer {
+  Duration? resumedAt;
+  @override
+  Duration get position => const Duration(seconds: 37);
   _SimulatedAudioPlayer() : super(handleAudioSessionActivation: false);
 
   final errors = StreamController<PlayerException>.broadcast();
@@ -49,6 +52,7 @@ class _SimulatedAudioPlayer extends AudioPlayer {
     Duration? initialPosition,
   }) async {
     await super.setAudioSource(source, preload: false);
+    resumedAt = initialPosition;
     final uri = (source as UriAudioSource).uri.toString();
     attemptedUris.add(uri);
     if (uri.endsWith('/403') || uri.endsWith('/401')) {
@@ -97,6 +101,29 @@ class _SimulatedAudioPlayer extends AudioPlayer {
   }
 }
 
+class _TestHandler extends MusifyAudioHandler {
+  _TestHandler(AudioPlayer player) : super(player: player);
+
+  final requests = <String>[];
+  final failures = <String, Object>{};
+  final pending = <String, Completer<String?>>{};
+
+  @override
+  Future<String?> resolveOnlineUrl(Map song) async {
+    final id = song['ytid'] as String;
+    requests.add(id);
+    if (failures.containsKey(id)) throw failures[id]!;
+    if (pending.containsKey(id)) return pending[id]!.future;
+    return 'https://example.test/$id/${requests.length}';
+  }
+}
+
+Map<String, dynamic> _online(String id) => {
+  'ytid': id,
+  'title': id,
+  'artist': 'Test',
+};
+
 Map<String, dynamic> _song(String id) => {
   'ytid': 'local:$id',
   'source': 'local-device',
@@ -143,7 +170,7 @@ void main() {
     playNextSongAutomatically.value = false;
     repeatNotifier.value = AudioServiceRepeatMode.none;
     player = _SimulatedAudioPlayer();
-    handler = MusifyAudioHandler(player: player);
+    handler = _TestHandler(player);
     app.audioHandler = handler;
     skips.clear();
     notices = handler.skippedPlaybackErrors.listen(skips.add);
@@ -153,8 +180,6 @@ void main() {
     await notices?.cancel();
     await handler.stop();
     await player.dispose();
-    // Let the existing look-ahead callback finish before the next test.
-    await Future<void>.delayed(const Duration(milliseconds: 2100));
   });
 
   tearDownAll(() async {
@@ -211,6 +236,131 @@ void main() {
           .setMockMethodCallHandler(channel, null);
     }
   });
+
+  test(
+    'online source error resumes once at position without skipping',
+    () async {
+      offlineMode.value = false;
+      sponsorBlockSupport.value = false;
+      await handler.addPlaylistToQueue([
+        _online('track'),
+        _song('next'),
+      ], replace: true);
+      player.errors
+        ..add(PlayerException(0, 'Source error', 0))
+        ..add(PlayerException(0, 'Source error', 0));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(player.attemptedUris, hasLength(2));
+      expect(player.resumedAt, const Duration(seconds: 37));
+      expect(app.logger.logs, contains('[audio] runtime.resumed'));
+      expect(player.playing, isTrue);
+      expect(handler.currentQueueIndex, 0);
+      expect(skips, isEmpty);
+      player.errors.add(PlayerException(2002, 'timeout', 0));
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+      expect(handler.currentQueueIndex, 1);
+      expect(skips, hasLength(1));
+    },
+  );
+
+  test('pause during recovery prevents late resume', () async {
+    offlineMode.value = false;
+    sponsorBlockSupport.value = false;
+    final h = handler as _TestHandler;
+    await h.addPlaylistToQueue([_online('track')], replace: true);
+    final lateUrl = h.pending['track'] = Completer<String?>();
+    player.errors.add(PlayerException(2001, 'Network connection failed', 0));
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    expect(h.requests, ['track', 'track']);
+    await h.pause();
+    lateUrl.complete('https://example.test/late');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(player.attemptedUris, hasLength(1));
+    expect(player.playing, isFalse);
+    expect(skips, isEmpty);
+  });
+
+  test(
+    'two preload slots, obsolete waiting work cancelled on replacement',
+    () async {
+      offlineMode.value = false;
+      sponsorBlockSupport.value = false;
+      final h = handler as _TestHandler;
+      h.pending['b'] = Completer<String?>();
+      h.pending['c'] = Completer<String?>();
+      await h.addPlaylistToQueue(
+        ['a', 'b', 'c', 'd'].map(_online).toList(),
+        replace: true,
+      );
+      expect(h.requests, ['a', 'b', 'c']);
+      await h.addPlaylistToQueue([_online('new')], replace: true);
+      for (final pending in h.pending.values) {
+        pending.complete(null);
+      }
+      await Future<void>.delayed(Duration.zero);
+      expect(h.requests, ['a', 'b', 'c', 'new']);
+    },
+  );
+
+  test(
+    'three network failures hold queue, retry stays on same entry',
+    () async {
+      offlineMode.value = false;
+      final h = handler as _TestHandler;
+      final holds = <int>[];
+      final subscription = h.playbackHolds.listen(holds.add);
+      addTearDown(subscription.cancel);
+      for (final id in ['a', 'b', 'c', 'd']) {
+        h.failures[id] = TimeoutException('network');
+      }
+      await h.addPlaylistToQueue(
+        ['a', 'b', 'c', 'd'].map(_online).toList(),
+        replace: true,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(h.requests, ['a', 'b', 'c']);
+      expect(skips, hasLength(2));
+      expect(h.currentQueueIndex, 2);
+      expect(h.queue.value, hasLength(4));
+      expect(player.playing, isFalse);
+      final first = holds.single;
+      expect(
+        app.logger.logs,
+        contains(RegExp(r'queue\.hold .*cause=timeout temporaryFailures=3')),
+      );
+      await h.retryHeldPlayback(first);
+      await Future<void>.delayed(Duration.zero);
+      expect(h.requests, ['a', 'b', 'c', 'c']);
+      expect(holds, hasLength(2));
+      h.failures.clear();
+      await h.play();
+      expect(player.playing, isTrue);
+      expect(h.currentQueueIndex, 2);
+      expect(player.attemptedUris.single, contains('/c/'));
+      await h.skipToSong(3);
+      await h.retryHeldPlayback(first);
+      expect(h.currentQueueIndex, 3);
+      expect(player.attemptedUris, hasLength(2));
+    },
+  );
+
+  test(
+    'rate limit pauses immediately, stale retry cannot replace new queue',
+    () async {
+      offlineMode.value = false;
+      final h = handler as _TestHandler;
+      h.failures['a'] = PlayerException(429, 'rate limited', 0);
+      final hold = h.playbackHolds.first;
+      await h.addPlaylistToQueue([_online('a'), _online('b')], replace: true);
+      final attempt = await hold.timeout(const Duration(seconds: 1));
+      expect(h.requests, ['a']);
+      expect(skips, isEmpty);
+      await h.addPlaylistToQueue([_song('replacement')], replace: true);
+      await h.retryHeldPlayback(attempt);
+      expect(h.currentSong?['ytid'], 'local:replacement');
+      expect(h.requests, ['a']);
+    },
+  );
 
   for (final status in ['401', '403']) {
     test(

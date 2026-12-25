@@ -1,4 +1,5 @@
 {
+  "playbackQueuePaused": "Geçici oynatma sorunu. Sıra duraklatıldı.",
   "startSongRadio": "Şarkı radyosunu başlat",
   "radioLoading": "Radyo oluşturuluyor…",
   "radioCancelled": "Radyo iptal edildi. Çalma değişmedi.",

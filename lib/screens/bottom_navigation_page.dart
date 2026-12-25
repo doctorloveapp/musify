@@ -59,6 +59,7 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
   /// Track the previously selected shell branch to detect reselects.
   int? _previousShellIndex;
   StreamSubscription<void>? _playbackErrorSubscription;
+  StreamSubscription<int>? _playbackHoldSubscription;
   DateTime? _lastPlaybackSkipNotice;
 
   void _showYouTubeFilterAdvice() {
@@ -77,6 +78,16 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
   void initState() {
     super.initState();
     youtubeFilterAdvice.notices.addListener(_showYouTubeFilterAdvice);
+    _playbackHoldSubscription = audioHandler.playbackHolds.listen((attempt) {
+      if (!mounted || !audioHandler.isPlaybackHeld(attempt)) return;
+      showToastWithButton(
+        context,
+        context.l10n!.playbackQueuePaused,
+        context.l10n!.startupRetry,
+        () => unawaited(audioHandler.retryHeldPlayback(attempt)),
+        duration: const Duration(seconds: 9),
+      );
+    });
     _playbackErrorSubscription = audioHandler.skippedPlaybackErrors.listen((_) {
       if (!mounted) return;
       final now = DateTime.now();
@@ -97,6 +108,7 @@ class _BottomNavigationPageState extends State<BottomNavigationPage> {
   void dispose() {
     youtubeFilterAdvice.notices.removeListener(_showYouTubeFilterAdvice);
     _playbackErrorSubscription?.cancel();
+    _playbackHoldSubscription?.cancel();
     super.dispose();
   }
 

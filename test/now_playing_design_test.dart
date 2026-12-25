@@ -339,6 +339,10 @@ void main() {
   testWidgets('lyrics still flip to the cached text inside the artwork frame', (
     tester,
   ) async {
+    // The flip card belongs to the original player only.
+    final previous = immersivePlayerEnabled.value;
+    addTearDown(() => immersivePlayerEnabled.value = previous);
+    immersivePlayerEnabled.value = false;
     await mount(tester);
     await tester.tap(find.byType(PlayerArtworkFrame));
     await tester.pump();
