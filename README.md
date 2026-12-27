@@ -5,10 +5,12 @@
 
 **La tua musica, le tue playlist. Un solo player per Android.**
 
-[![Versione](https://img.shields.io/badge/versione-11.9.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
-[![Android](https://img.shields.io/badge/Android-7%E2%80%9316-3DDC84?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
-[![Flutter](https://img.shields.io/badge/Flutter-FVM-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
-[![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square)](LICENSE)
+<p align="center">
+  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.3"></a>
+  <a href="https://github.com/doctorloveapp/musify"><img src="docs/badges/android.svg" alt="Android 7–16"></a>
+  <a href="https://flutter.dev/"><img src="docs/badges/flutter.svg" alt="Flutter con FVM"></a>
+  <a href="LICENSE"><img src="docs/badges/license.svg" alt="Licenza GPL-3.0"></a>
+</p>
 
 [Download](https://github.com/doctorloveapp/musify/releases) · [Funzionalità](#funzionalità) · [Android Auto](#android-auto) · [Compilazione](#compilazione) · [Supporto](#supporto)
 </div>
