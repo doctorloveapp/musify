@@ -771,7 +771,15 @@ String movePlaylistToFolder(
   BuildContext context,
 ) {
   try {
-    final updatedFolders = List<Map>.from(userPlaylistFolders.value);
+    final playlistId = _playlistId(playlist['ytid']);
+    if (playlistId == null) return context.l10n!.error;
+    final isCustom = playlist['source'] == 'user-created';
+    final current = isCustom ? getCustomPlaylistById(playlistId) : playlist;
+    if (current == null) return context.l10n!.error;
+
+    final updatedFolders = [
+      for (final folder in userPlaylistFolders.value) Map.of(folder),
+    ];
     final updatedCustomPlaylists = List<Map>.from(userCustomPlaylists.value);
     final updatedYoutubePlaylists = List<String>.from(userPlaylists.value);
 
@@ -790,7 +798,7 @@ String movePlaylistToFolder(
 
       if (targetFolder.isNotEmpty) {
         final folderPlaylists = List<Map>.from(targetFolder['playlists'] ?? [])
-          ..add(playlist);
+          ..add(current);
         targetFolder['playlists'] = folderPlaylists;
 
         if (playlist['source'] == 'user-created') {
@@ -809,7 +817,7 @@ String movePlaylistToFolder(
     } else {
       if (playlist['source'] == 'user-created') {
         if (!updatedCustomPlaylists.any((p) => p['ytid'] == playlist['ytid'])) {
-          updatedCustomPlaylists.add(playlist);
+          updatedCustomPlaylists.add(current);
         }
       } else if (playlist['source'] == 'user-youtube') {
         if (!updatedYoutubePlaylists.contains(playlist['ytid'])) {

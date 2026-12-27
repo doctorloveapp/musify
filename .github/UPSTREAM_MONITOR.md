@@ -12,7 +12,7 @@ Ogni esecuzione risolve `master` una volta e confronta i blob ID e i modi dei fi
 
 ## Esecuzione e notifiche
 
-La baseline corrente è `e4cd73ffef4286bc050ec7ec06840adf4d09f7ba`, revisionata il 24 dicembre 2026. Il file monitorato cambia il comportamento di **Precedente** nella cronologia della coda e con **Ripeti tutto**. La correzione è prevista per la prossima release. La [revisione tecnica del 15 novembre](../docs/upstream-reviews/2026-11-15.md) documenta una baseline precedente.
+La baseline corrente è `8be859f5870df751a19fd5e27af290399b472611`, revisionata il 27 dicembre 2026. La [revisione tecnica](../docs/upstream-reviews/2026-12-27.md) documenta le correzioni integrate nella 11.9.1 e le modifiche rinviate.
 
 - Restano il calendario esistente `0 9 */2 * *` (09:00 UTC nei giorni alterni indicati dal cron) e l'avvio manuale da GitHub Actions.
 - Il job esegue prima test offline, poi il confronto GitHub API con permessi di sola lettura.

@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:http/http.dart' as http;
 import 'package:musify/constants/clients.dart';
+import 'package:musify/main.dart' show logger;
+import 'package:musify/services/logger_service.dart';
+import 'package:musify/services/playback_diagnostics.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 typedef ManifestLookup = Future<StreamManifest> Function(
@@ -10,14 +13,15 @@ typedef ManifestLookup = Future<StreamManifest> Function(
   YoutubeApiClient client,
 );
 
-final youtubeStreamPolicy = YouTubeStreamPolicy();
+final youtubeStreamPolicy = YouTubeStreamPolicy(diagnostics: logger);
 
 /// Stream URLs and their resolving client stay paired, including cache restores.
 /// Client fallback is opt-in and never changes proxy settings or playback queues.
 class YouTubeStreamPolicy {
-  YouTubeStreamPolicy({ManifestLookup? lookup})
+  YouTubeStreamPolicy({ManifestLookup? lookup, this._diagnostics})
     : _lookup = lookup ?? _lookupManifest;
 
+  final Logger? _diagnostics;
   final ManifestLookup _lookup;
   final _contexts = <String, Map<String, String>>{};
   static const _maximumContexts = 256;
@@ -55,45 +59,189 @@ class YouTubeStreamPolicy {
   }) async {
     if (!advancedEnabled) {
       // Preserve the existing client and retry policy when the toggle is OFF.
-      return youtube.videos.streams
-          .getManifest(songId, ytClients: customClients)
-          .timeout(timeout);
+      final client = _clientLabel(customClients.first);
+      _diagnostics?.audioEvent(
+        'manifest.client_try',
+        id: songId,
+        client: client,
+      );
+      try {
+        return await youtube.videos.streams
+            .getManifest(songId, ytClients: customClients)
+            .timeout(timeout);
+      } catch (error) {
+        _diagnostics?.audioEvent(
+          'manifest.fallback_skipped',
+          id: songId,
+          client: client,
+          reason: 'advanced_disabled',
+          error: error,
+        );
+        rethrow;
+      }
     }
     final watch = Stopwatch()..start();
     Object? lastError;
     StackTrace? lastStack;
+    var compatibleFallbackEligible = true;
+    String? excludedReason;
+    Duration attemptBudget() {
+      final remaining = timeout - watch.elapsed;
+      const maximum = Duration(seconds: 8);
+      return remaining < maximum ? remaining : maximum;
+    }
+
+    StreamManifest rememberHeaders(
+      StreamManifest manifest,
+      YoutubeApiClient client,
+    ) {
+      final headers = _safeHeaders(clientRequestHeaders(client));
+      for (final stream in manifest.audioOnly) {
+        remember(stream.url, headers);
+      }
+      return manifest;
+    }
+
     for (final client in [
       YoutubeApiClient.visionOs,
       YoutubeApiClient.android,
     ]) {
-      final remaining = timeout - watch.elapsed;
-      if (remaining <= Duration.zero) break;
-      final limit = remaining < const Duration(seconds: 8)
-          ? remaining
-          : const Duration(seconds: 8);
+      final limit = attemptBudget();
+      if (limit <= Duration.zero) break;
+      final label = _clientLabel(client);
+      _diagnostics?.audioEvent(
+        'manifest.client_try',
+        id: songId,
+        client: label,
+      );
       try {
         final manifest = await _lookup(youtube, songId, client).timeout(limit);
-        if (manifest.audioOnly.isEmpty) {
-          throw YoutubeExplodeException('No compatible audio streams');
+        if (manifest.audioOnly.isNotEmpty) {
+          _diagnostics?.audioEvent(
+            'manifest.client_audio',
+            id: songId,
+            client: label,
+            playability: 'OK',
+          );
+          return rememberHeaders(manifest, client);
         }
-        final headers = _safeHeaders(clientRequestHeaders(client));
-        for (final stream in manifest.audioOnly) {
-          remember(stream.url, headers);
-        }
-        return manifest;
+        // Only a positively verified video-only response establishes a
+        // compatibility failure. A missing or malformed response does not.
+        final verifiedVideoOnly =
+            manifest.verifiedPlayableResponse &&
+            manifest.videoOnly.isNotEmpty &&
+            manifest.audio.isEmpty &&
+            manifest.hls.isEmpty;
+        compatibleFallbackEligible &= verifiedVideoOnly;
+        if (!verifiedVideoOnly) excludedReason ??= 'unverified_format_response';
+        _diagnostics?.audioEvent(
+          'manifest.client_no_audio',
+          id: songId,
+          client: label,
+          playability: 'OK',
+          reason: verifiedVideoOnly
+              ? 'verified_video_only'
+              : 'unverified_format_response',
+        );
+        lastError = YoutubeExplodeException('No compatible audio streams');
+        lastStack = StackTrace.current;
       } catch (error, stack) {
+        compatibleFallbackEligible = false;
+        final reason = _failureReason(error);
+        excludedReason ??= reason;
+        _diagnostics?.audioEvent(
+          'manifest.client_failed',
+          id: songId,
+          client: label,
+          error: error,
+          reason: reason,
+        );
         // Do not retry rate limits or explicit unplayable-content restrictions.
         if (error is TimeoutException ||
             error is RequestLimitExceededException ||
             error is VideoUnplayableException ||
-            RegExp(r'\b429\b').hasMatch(error.toString()))
+            RegExp(r'\b429\b').hasMatch(error.toString())) {
+          _diagnostics?.audioEvent(
+            'manifest.fallback_skipped',
+            id: songId,
+            reason: reason,
+          );
           rethrow;
+        }
         lastError = error;
         lastStack = stack;
       }
     }
+    final remaining = attemptBudget();
+    if (compatibleFallbackEligible &&
+        lastError != null &&
+        remaining > Duration.zero) {
+      const client = YoutubeApiClient.iosProducer;
+      const label = 'IOS_PRODUCER';
+      _diagnostics?.audioEvent(
+        'manifest.client_try',
+        id: songId,
+        client: label,
+        reason: 'both_video_only',
+      );
+      try {
+        final manifest = await _lookup(
+          youtube,
+          songId,
+          client,
+        ).timeout(remaining);
+        if (manifest.verifiedPlayableResponse &&
+            manifest.audioOnly.isNotEmpty) {
+          _diagnostics?.audioEvent(
+            'manifest.client_audio',
+            id: songId,
+            client: label,
+            playability: 'OK',
+          );
+          return rememberHeaders(manifest, client);
+        }
+        _diagnostics?.audioEvent(
+          'manifest.client_rejected',
+          id: songId,
+          client: label,
+          reason: 'unverified_audio_response',
+        );
+      } on Exception catch (error) {
+        _diagnostics?.audioEvent(
+          'manifest.client_failed',
+          id: songId,
+          client: label,
+          error: error,
+          reason: _failureReason(error),
+        );
+        if (error is RequestLimitExceededException) rethrow;
+        // The extra attempt must not trigger a retry of the entire chain.
+      }
+    } else {
+      _diagnostics?.audioEvent(
+        'manifest.fallback_skipped',
+        id: songId,
+        reason: excludedReason ?? 'budget',
+      );
+    }
     if (lastError != null) Error.throwWithStackTrace(lastError, lastStack!);
     throw TimeoutException('YouTube stream lookup budget exhausted');
+  }
+
+  static String _clientLabel(YoutubeApiClient client) => switch (client) {
+    YoutubeApiClient.visionOs => 'VISIONOS',
+    YoutubeApiClient.android => 'ANDROID',
+    YoutubeApiClient.iosProducer => 'IOS_PRODUCER',
+    _ => 'OTHER',
+  };
+
+  static String _failureReason(Object error) {
+    if (error is TimeoutException) return 'timeout';
+    if (error is RequestLimitExceededException ||
+        RegExp(r'\b429\b').hasMatch(error.toString()))
+      return 'rate_limit';
+    if (error is VideoUnplayableException) return 'playability_rejected';
+    return 'client_error';
   }
 
   static Map<String, String> _safeHeaders(Map<String, String> headers) => {

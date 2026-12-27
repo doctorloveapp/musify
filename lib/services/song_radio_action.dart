@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/genre_radio_launch.dart' show catalogRadioGate;
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/song_radio_service.dart';
@@ -35,7 +36,7 @@ Future<void> startRadioFromSong(
   final path = NavigationManager.songRadioPath(context, songIdentity(song)!);
   final origin = ModalRoute.of(context);
   final navigator = Navigator.of(context, rootNavigator: true);
-  final request = RadioRequest();
+  final request = catalogRadioGate.begin(budget: const Duration(seconds: 12));
   var finishedGenerating = false;
   late final DialogRoute<void> dialog;
   void cancel() {
@@ -75,9 +76,8 @@ Future<void> startRadioFromSong(
       if (!finishedGenerating) request.cancel();
     }),
   );
-  SongRadioSession? session;
   try {
-    session = await (service ?? SongRadioService(YouTubeRadioCatalog()))
+    final session = await (service ?? SongRadioService(YouTubeRadioCatalog()))
         .generate(
           Map.from(song),
           request,
@@ -89,34 +89,46 @@ Future<void> startRadioFromSong(
               if (songIdentity(item) case final id?) id,
           },
         );
+    bool current() =>
+        origin?.isActive != false &&
+        (!fromPlayer || isCurrent?.call() != false);
+    if (request.cancelled) {
+      notice(l10n.radioCancelled);
+      return;
+    }
+    if (offlineMode.value) {
+      notice(l10n.radioOffline);
+      return;
+    }
+    if (!current()) return;
+    if (session == null) {
+      notice(l10n.radioUnavailable);
+      return;
+    }
+    final started = await audioHandler.launchRadio(
+      session.songs,
+      selection: request,
+      isCurrent: current,
+    );
+    if (started == null) {
+      if (request.cancelled) {
+        notice(l10n.radioCancelled);
+      } else if (current()) {
+        notice(offlineMode.value ? l10n.radioOffline : l10n.radioUnavailable);
+      }
+      return;
+    }
+    if (origin?.isActive != false) {
+      final view = started.length == session.songs.length
+          ? session
+          : SongRadioSession(started, seed: session.seed);
+      unawaited(router.push(path, extra: view));
+    }
   } catch (_) {
-    // Providers are isolated; a malformed result still cannot touch playback.
+    if (!request.cancelled) notice(l10n.radioUnavailable);
   } finally {
     finishedGenerating = true;
+    request.cancel();
     if (dialog.isActive && navigator.mounted) navigator.removeRoute(dialog);
   }
-  final cancelled = request.cancelled;
-  request.cancel(); // close the lifetime of every outstanding catalog branch
-  if (cancelled) {
-    notice(l10n.radioCancelled);
-    return;
-  }
-  if (offlineMode.value) {
-    notice(l10n.radioOffline);
-    return;
-  }
-  if (origin?.isActive == false ||
-      (fromPlayer && isCurrent != null && !isCurrent()))
-    return;
-  if (session == null) {
-    notice(l10n.radioUnavailable);
-    return;
-  }
-  if (!await audioHandler.startSongRadio(session.songs)) {
-    notice(l10n.radioUnavailable);
-    return;
-  }
-  // The target belongs to the shell's branch navigator. A Now Playing route
-  // on the parent navigator stays above it, including during transitions.
-  if (origin?.isActive != false) unawaited(router.push(path, extra: session));
 }

@@ -16,6 +16,7 @@ import 'package:musify/services/radio_artwork_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/settings_manager.dart';
 import 'package:musify/services/song_radio_service.dart';
+import 'package:musify/services/catalog_radio_service.dart';
 import 'package:musify/utilities/mediaitem.dart';
 import 'package:musify/widgets/now_playing/player_glass.dart';
 import 'package:musify/widgets/overflow_menu_button.dart';
@@ -28,10 +29,16 @@ class _Handler extends RadioTestHandler {
   _Handler(super.player);
   int commits = 0;
   @override
-  Future<bool> startSongRadio(List<Map> songs, {int startIndex = 0}) async {
+  Future<List<Map>?> launchRadio(
+    List<Map> songs, {
+    GenreRadioSession? genre,
+    RadioRequest? selection,
+    bool Function()? isCurrent,
+    void Function()? onGenreEnd,
+  }) async {
     commits++;
-    mediaItem.add(mapToMediaItem(songs[startIndex]));
-    return true;
+    mediaItem.add(mapToMediaItem(songs.first));
+    return songs;
   }
 }
 

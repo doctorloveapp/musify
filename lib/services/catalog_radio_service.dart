@@ -465,6 +465,13 @@ class GenreRadioSession {
     if (!_updates.isClosed) _updates.add(this.songs);
   }
 
+  /// Keep rejected candidates in the seen sets so refill cannot add them back.
+  void discardOpeningTracks(int count) {
+    if (count == 0) return;
+    _songs.removeRange(0, count);
+    if (!_updates.isClosed) _updates.add(songs);
+  }
+
   void cancel() {
     cancelled = true;
     _request?.cancel();
@@ -509,9 +516,9 @@ class GenreRadioSession {
 /// Shared launch sequencing: a later choice revokes earlier work immediately.
 class RadioLaunchGate {
   RadioRequest? _current;
-  RadioRequest begin() {
+  RadioRequest begin({Duration budget = const Duration(seconds: 18)}) {
     _current?.cancel();
-    return _current = RadioRequest(budget: const Duration(seconds: 18));
+    return _current = RadioRequest(budget: budget);
   }
 
   bool owns(RadioRequest request) =>

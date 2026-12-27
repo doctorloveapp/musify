@@ -2,8 +2,8 @@
   "schema_version": 1,
   "repository": "gokadzev/Musify",
   "branch": "master",
-  "baseline_commit": "e4cd73ffef4286bc050ec7ec06840adf4d09f7ba",
-  "baseline_note": "Revisione del 24 dicembre 2026. Il file monitorato cambia il comando Precedente nella coda e con Ripeti tutto. Correzione pertinente al fork, rinviata alla prossima release.",
+  "baseline_commit": "8be859f5870df751a19fd5e27af290399b472611",
+  "baseline_note": "Revisione del 27 dicembre 2026. Adattate in 11.9.1 le correzioni Precedente, ricerca e SponsorBlock. Decisioni sulle altre modifiche in docs/upstream-reviews/2026-12-27.md.",
   "watched_paths": [
     "packages/youtube_explode_dart/lib/",
     "packages/youtube_music_explode_dart/lib/",

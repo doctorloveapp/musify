@@ -6,17 +6,15 @@ import 'package:musify/extensions/l10n.dart';
 import 'package:musify/main.dart';
 import 'package:musify/screens/catalog_radio_page.dart';
 import 'package:musify/services/catalog_radio_service.dart';
-import 'package:musify/services/common_services.dart';
+import 'package:musify/services/genre_radio_launch.dart';
 import 'package:musify/services/router_service.dart';
 import 'package:musify/services/settings_manager.dart';
-import 'package:musify/services/youtube_catalog_radio.dart';
-import 'package:musify/utilities/song_source.dart';
 import 'package:musify/widgets/liquid_glass.dart';
 
-final CatalogRadioProvider catalogRadioProvider = YouTubeCatalogRadio();
-final catalogRadioGate = RadioLaunchGate();
+export 'package:musify/services/genre_radio_launch.dart'
+    show catalogRadioGate, catalogRadioProvider, genreRadioVariety;
+
 final genreRadioLoading = ValueNotifier<RadioGenre?>(null);
-final genreRadioVariety = GenreRadioVariety();
 typedef CatalogRadioCommit = Future<bool> Function(
   List<Map>,
   GenreRadioSession?,
@@ -106,35 +104,25 @@ Future<void> _launchCatalogRadio(
     );
     unawaited(navigator.push(dialog));
   }
+  GenreRadioSession? session;
+  var accepted = false;
   try {
-    final taste = {
-      for (final s in [
-        ...userLikedSongsList.value,
-        ...userRecentlyPlayed.value,
-      ].whereType<Map>())
-        if (songIdentity(s) case final id?) id,
-    };
     final catalog = provider;
     var resolved = profile;
-    final songs =
-        await request.run<List<Map>>(() async {
-          if (genre == null) {
-            resolved ??= song == null
-                ? null
-                : await catalog.artistForSong(song, request);
-            if (resolved == null) return <Map>[];
-            return ArtistRadioGenerator(catalog)
-                .generate(request, profile: resolved);
-          }
-          return selectGenreBatch(
-            genre,
-            await catalog.genreTracks(genre, request),
-            tasteIds: taste,
-            recentIds: genreRadioVariety.recentFor(genre),
-            avoidStartingWith: genreRadioVariety.firstFor(genre),
-          );
-        }) ??
-        <Map>[];
+    session = genre == null
+        ? null
+        : await prepareGenreRadio(genre, catalog, request);
+    final songs = genre != null
+        ? session?.songs ?? const <Map>[]
+        : await request.run<List<Map>>(() async {
+                resolved ??= song == null
+                    ? null
+                    : await catalog.artistForSong(song, request);
+                if (resolved == null) return <Map>[];
+                return ArtistRadioGenerator(catalog)
+                    .generate(request, profile: resolved);
+              }) ??
+              <Map>[];
     if (!catalogRadioGate.owns(request) || !context.mounted) return;
     if (offlineMode.value) {
       notice(l10n.radioOffline);
@@ -148,34 +136,28 @@ Future<void> _launchCatalogRadio(
       );
       return;
     }
-    final session = genre == null
-        ? null
-        : GenreRadioSession(
-            genre: genre,
-            provider: provider,
-            initial: songs,
-            tasteIds: taste,
-          );
-    final accepted =
-        await (commit ??
-            (songs, session, end) => audioHandler.startCatalogRadio(
-              songs,
-              genre: session,
-              onGenreEnd: end,
-            ))(
-          songs,
-          session,
-          () => notice(
-            offlineMode.value ? l10n.radioOffline : l10n.genreRadioExhausted,
-          ),
-        );
+    void onGenreEnd() => notice(
+      offlineMode.value ? l10n.radioOffline : l10n.genreRadioExhausted,
+    );
+    List<Map>? started;
+    if (commit != null) {
+      if (await commit(songs, session, onGenreEnd)) started = songs;
+    } else {
+      started = await audioHandler.launchRadio(
+        songs,
+        genre: session,
+        selection: request,
+        onGenreEnd: onGenreEnd,
+        isCurrent: () => context.mounted,
+      );
+    }
+    accepted = started != null;
     if (!accepted && catalogRadioGate.owns(request))
       notice(l10n.radioUnavailable);
-    if (!accepted) session?.cancel();
-    if (accepted &&
+    if (started != null &&
         catalogRadioGate.owns(request) &&
         origin?.isActive != false) {
-      if (genre != null) genreRadioVariety.remember(genre, songs);
+      if (genre != null) genreRadioVariety.remember(genre, started);
       if (dialog?.isActive == true && navigator.mounted)
         navigator.removeRoute(dialog!);
       final id = genre == null
@@ -191,13 +173,18 @@ Future<void> _launchCatalogRadio(
         unawaited(
           router.push(
             '$base/songRadio/${Uri.encodeComponent(id)}',
-            extra: CatalogRadioView(title: title, songs: songs, genre: session),
+            extra: CatalogRadioView(
+              title: title,
+              songs: started,
+              genre: session,
+            ),
           ),
         );
     }
   } catch (_) {
     if (catalogRadioGate.owns(request)) notice(l10n.radioUnavailable);
   } finally {
+    if (!accepted) session?.cancel();
     if (dialog?.isActive == true && navigator.mounted)
       navigator.removeRoute(dialog!);
     if (catalogRadioGate.owns(request)) genreRadioLoading.value = null;

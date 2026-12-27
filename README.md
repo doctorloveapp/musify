@@ -5,7 +5,7 @@
 
 **La tua musica, le tue playlist. Un solo player per Android.**
 
-[![Versione](https://img.shields.io/badge/versione-11.9.0-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
+[![Versione](https://img.shields.io/badge/versione-11.9.3-gold?style=flat-square)](https://github.com/doctorloveapp/musify/releases)
 [![Android](https://img.shields.io/badge/Android-7%E2%80%9316-3DDC84?style=flat-square&logo=android)](https://github.com/doctorloveapp/musify)
 [![Flutter](https://img.shields.io/badge/Flutter-FVM-02569B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Licenza](https://img.shields.io/github/license/doctorloveapp/musify?style=flat-square)](LICENSE)
@@ -32,7 +32,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice** `11.9.0+2027` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice** `11.9.3+2030` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -80,11 +80,14 @@ Il cambio di stile conserva posizione, coda, timer e testi attivi. Le fonti este
 
 ### Affidabilità e impostazioni
 
+- **Precedente** usa la voce più recente della cronologia quando la coda non ha un brano precedente. Con **Ripeti tutto**, dalla prima posizione passa all'ultimo brano della coda.
+- La ricerca conserva i risultati anche se il conteggio delle visualizzazioni è incompleto. Lo spostamento tra cartelle conserva l'ultima versione della playlist personale, compresi i brani locali aggiunti nel frattempo.
+- SponsorBlock sospende le richieste per i download quando è disattivato o l'app è in modalità offline.
 - Con **Salta brani non riproducibili** attivo, Musify salta i singoli brani indisponibili. Dopo tre guasti temporanei consecutivi, o subito in caso di limite di richieste riconosciuto (HTTP 429), mette in pausa la coda. Quando la connessione torna disponibile, premi **Riprova** o **Play** per ripartire dal brano interessato.
 - **Recupero dello streaming.** Se la pagina YouTube manca di alcuni metadati, Musify verifica lo stato e l’identità del video. In caso di errore temporaneo, tenta di recuperare lo stream e, quando possibile, di riprendere dalla posizione raggiunta.
 - **Precaricamento.** Musify prepara gli indirizzi dei prossimi tre brani con al massimo due richieste in parallelo. La riproduzione riutilizza le richieste già in corso per lo stesso brano e le stesse impostazioni. Il buffer audio iniziale Android resta di 2,5 secondi, con 3 secondi per la ripresa dopo un’interruzione.
-- **Diagnostica.** Se il problema persiste, usa **Impostazioni → Altri → Copia log** prima di chiudere Musify. Le voci `[audio]` distinguono precaricamento, riproduzione e recupero. Controlla il contenuto prima di condividerlo e ometti informazioni personali.
-- Filtri avanzati stream YouTube opzionali, disattivati di default, con suggerimento in caso di errori pertinenti.
+- **Diagnostica.** Se il problema persiste, usa **Impostazioni → Altri → Copia log** prima di chiudere Musify. Le voci `[audio]` distinguono precaricamento, riproduzione e recupero e indicano il client tentato, lo stato di riproducibilità disponibile e la ragione per cui il fallback non si è attivato. Controlla il contenuto prima di condividerlo e ometti informazioni personali.
+- I filtri avanzati stream YouTube sono opzionali e disattivati di default. Danno priorità a visionOS e Android. iOS Producer viene valutato come ultima alternativa entro il tempo residuo, solo dopo due conferme di riproducibilità prive di un formato audio utilizzabile.
 - Cache degli URL audio con controllo della scadenza effettiva, margine di sicurezza e timeout di verifica. URL e header dei client restano associati; una verifica tardiva non elimina una voce appena aggiornata.
 - Controllo aggiornamenti configurabile, indirizzato soltanto a questo repository; nessuna richiesta quando disabilitato e avviso non bloccante una sola volta per sessione.
 - Pulizia della sola cache ricostruibile, senza eliminare libreria, playlist, Preferiti, download o miniature Android Auto.
@@ -99,6 +102,8 @@ Dal menu condiviso dei brani scegliere **Avvia radio da artista**, subito dopo *
 L'identità proviene dal catalogo musicale. I brani già salvati senza ID artista riusano il servizio della pagina Artista. Gli alias di ricerca vengono ricondotti all'ID canonico del catalogo; una corrispondenza incerta fra omonimi viene rifiutata. Il primo brano appartiene all'artista scelto; i suoi brani tornano nel corso della lista, alternati con contenuti provenienti da relazioni del catalogo. Non viene richiesta una selezione manuale del brano iniziale.
 
 ### Radio per genere
+
+All'avvio di una radio, Musify prova in ordine fino a tre candidati entro 12 secondi. Attiva la nuova coda quando la prima sorgente è pronta. Se nessun candidato parte, conserva la coda precedente. Una radio avviata dal brano già in riproduzione può continuare dalla stessa sorgente senza interromperlo.
 
 La sezione è **in fondo alla Home**, dopo tutte le sezioni preesistenti. Un tocco prepara e avvia la radio; il pulsante indica quale genere è in caricamento. Non apre menu o schermate intermedie.
 
@@ -135,7 +140,7 @@ Sul nuovo dispositivo i file locali devono essere presenti e ricollegati tramite
 
 ## Android Auto
 
-Musify espone Playlist, Preferiti e Musica locale attraverso l'interfaccia multimediale standard di Android Auto. Le miniature vengono servite tramite il provider artwork dedicato e le liste grandi usano metadati compatti. Le playlist miste mantengono le identità locali.
+Sul cruscotto sono disponibili **Playlist**, **Preferiti** e **Radio**. La scheda Radio raggruppa i 19 generi della Home in **Mainstream**, **Ritmo** e **Atmosfera**. Toccare un genere avvia la relativa radio con il motore già usato sul telefono. I brani locali restano riproducibili dalle playlist e dai Preferiti che li contengono. Le miniature sono servite dal provider dedicato e le liste grandi usano metadati compatti.
 
 Per rendere visibile un APK installato da GitHub:
 
@@ -170,7 +175,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.0
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.3
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

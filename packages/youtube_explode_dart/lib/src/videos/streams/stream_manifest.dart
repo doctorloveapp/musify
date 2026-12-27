@@ -10,8 +10,13 @@ class StreamManifest {
   final UnmodifiableListView<StreamInfo> streams;
 
   /// Initializes an instance of [StreamManifest]
-  StreamManifest(Iterable<StreamInfo> streams)
+  StreamManifest(Iterable<StreamInfo> streams,
+      {this.verifiedPlayableResponse = false})
       : streams = UnmodifiableListView(streams);
+
+  /// The player confirmed this exact video as playable and its stream probe
+  /// returned HTTP success. Generic failures cannot establish eligibility.
+  final bool verifiedPlayableResponse;
 
   /// Gets streams that contain audio
   /// (which includes muxed and audio-only streams).

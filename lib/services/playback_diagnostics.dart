@@ -21,6 +21,8 @@ String _category(Object error) => switch (error) {
   HttpClientClosedException() => 'client_closed',
   TransientFailureException() => 'transient',
   PlayerException() => 'player',
+  FormatException() => 'invalid_response',
+  TypeError() => 'type_mismatch',
   YoutubeExplodeException() => 'catalog',
   _ => 'other',
 };
@@ -34,13 +36,34 @@ extension PlaybackDiagnostics on Logger {
     Object? error,
     int? attempt,
     int? consecutive,
+    String? client,
+    String? reason,
+    String? playability,
   }) {
     final code = error is PlayerException ? error.code : null;
-    final status = code != null && code >= 400 && code < 600
+    final status = error is FatalFailureException
+        ? error.statusCode.toString()
+        : code != null && code >= 400 && code < 600
         ? code.toString()
         : error == null
         ? null
         : _httpStatus.firstMatch(error.toString())?.group(1);
+    final rawStatus =
+        playability ??
+        (error is VideoUnplayableException ? error.playabilityStatus : null);
+    final playerStatus = rawStatus?.trim().toUpperCase();
+    const knownStatuses = {
+      'OK',
+      'ERROR',
+      'UNPLAYABLE',
+      'LOGIN_REQUIRED',
+      'AGE_CHECK_REQUIRED',
+      'AGE_VERIFICATION_REQUIRED',
+      'CONTENT_CHECK_REQUIRED',
+      'LIVE_STREAM_OFFLINE',
+      'LIVE_STREAM_UNPLAYABLE',
+      'YPC_REQUIRED',
+    };
     log(
       [
         '[audio]',
@@ -48,6 +71,10 @@ extension PlaybackDiagnostics on Logger {
         if (id is String && _videoId.hasMatch(id)) 'video=$id',
         if (attempt != null) 'attempt=$attempt',
         if (error != null) 'cause=${_category(error)}',
+        if (client != null) 'client=$client',
+        if (reason != null) 'reason=$reason',
+        if (playerStatus != null)
+          'playability=${knownStatuses.contains(playerStatus) ? playerStatus : 'UNKNOWN'}',
         if (code != null) 'playerCode=$code',
         if (status != null) 'http=$status',
         if (consecutive != null) 'temporaryFailures=$consecutive',

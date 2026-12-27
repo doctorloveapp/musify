@@ -238,6 +238,38 @@ void main() {
   });
 
   test(
+    'previous wraps in repeat all, then uses newest history in normal mode',
+    () async {
+      await handler.addPlaylistToQueue([
+        _song('first'),
+        _song('second'),
+        _song('third'),
+      ], replace: true);
+      expect(handler.hasPrevious, isFalse);
+      repeatNotifier.value = AudioServiceRepeatMode.all;
+      expect(handler.hasPrevious, isTrue);
+      await handler.skipToPrevious();
+      expect(handler.currentSong?['ytid'], 'local:third');
+      expect(handler.queue.value, hasLength(3));
+
+      repeatNotifier.value = AudioServiceRepeatMode.none;
+      await handler.skipToSong(0);
+      for (final id in ['second', 'third']) {
+        final next = handler.mediaItem.firstWhere(
+          (item) => item?.extras?['ytid'] == 'local:$id',
+        );
+        player.states.add(PlayerState(true, ProcessingState.completed));
+        await next.timeout(const Duration(seconds: 2));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+
+      await handler.addPlaylistToQueue([_song('replacement')], replace: true);
+      await handler.skipToPrevious();
+      expect(handler.currentSong?['ytid'], 'local:second');
+    },
+  );
+
+  test(
     'online source error resumes once at position without skipping',
     () async {
       offlineMode.value = false;

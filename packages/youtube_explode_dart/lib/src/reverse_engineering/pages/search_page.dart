@@ -205,6 +205,9 @@ class _InitialData extends InitialData {
     }
     if (content['videoRenderer'] != null) {
       final renderer = content.getJson<JsonMap>('videoRenderer')!;
+      final count = renderer.getJson<Object>('viewCountText/simpleText');
+      final firstRun = renderer.getJson<Object>('viewCountText/runs/0/text');
+      final secondRun = renderer.getJson<Object>('viewCountText/runs/1/text');
 
       return SearchVideo(
           VideoId(renderer.getT<String>('videoId')!),
@@ -224,19 +227,11 @@ class _InitialData extends InitialData {
                   .parseRuns() ??
               '',
           renderer.getJson<String>('lengthText/simpleText') ?? '',
-          int.parse(
-            renderer
-                    .getJson<String>('viewCountText/simpleText')
-                    ?.stripNonDigits()
-                    .nullIfWhitespace ??
-                renderer
-                    .getJson<List<dynamic>>('viewCountText/runs')
-                    ?.firstOrNull
-                    ?.getT<String>('text')
-                    ?.stripNonDigits()
-                    .nullIfWhitespace ??
-                '0',
-          ),
+          (count is String ? int.tryParse(count.stripNonDigits()) : null) ??
+              (firstRun is String
+                  ? int.tryParse(firstRun.stripNonDigits())
+                  : null) ??
+              0,
           (renderer.getJson<List<dynamic>>('thumbnail/thumbnails') ?? const [])
               .map(
                 (e) => Thumbnail(
@@ -247,12 +242,7 @@ class _InitialData extends InitialData {
               )
               .toList(),
           renderer.getJson<String>('publishedTimeText/simpleText'),
-          renderer
-                  .getJson<List<dynamic>>('viewCountText/runs')
-                  ?.elementAtSafe(1)
-                  ?.getT<String>('text')
-                  ?.trim() ==
-              'watching',
+          secondRun is String && secondRun.trim() == 'watching',
           _getChannelId(renderer));
     }
 

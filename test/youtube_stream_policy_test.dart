@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:http_parser/http_parser.dart';
 import 'package:musify/services/proxy_endpoint.dart';
+import 'package:musify/services/logger_service.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:youtube_explode_dart/src/retry.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
@@ -29,6 +30,40 @@ void main() {
   late YoutubeExplode youtube;
   setUp(() => youtube = YoutubeExplode());
   tearDown(() => youtube.close());
+
+  test(
+    'reports rejected playability and fallback exclusion without server text',
+    () async {
+      final log = Logger();
+      final policy = YouTubeStreamPolicy(
+        diagnostics: log,
+        lookup: (_, _, _) async => throw VideoUnplayableException.unplayable(
+          VideoId('abcdefghijk'),
+          playabilityStatus: 'LOGIN_REQUIRED',
+          reason: 'sensitive text https://example.test/?token=hidden',
+        ),
+      );
+      await expectLater(
+        policy.resolveManifest(
+          youtube,
+          'abcdefghijk',
+          advancedEnabled: true,
+          timeout: const Duration(seconds: 2),
+        ),
+        throwsA(isA<VideoUnplayableException>()),
+      );
+      expect(log.logs, contains('client=VISIONOS'));
+      expect(log.logs, contains('playability=LOGIN_REQUIRED'));
+      expect(
+        log.logs,
+        contains(
+          'manifest.fallback_skipped video=abcdefghijk reason=playability_rejected',
+        ),
+      );
+      expect(log.logs, isNot(contains('IOS_PRODUCER')));
+      expect(log.logs, isNot(contains('hidden')));
+    },
+  );
 
   test(
     'advanced fallback is finite and preserves the successful client headers',

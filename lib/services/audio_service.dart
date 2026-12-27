@@ -27,12 +27,14 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/position_data.dart';
 import 'package:musify/services/android_auto_artwork_service.dart';
 import 'package:musify/services/catalog_radio_service.dart';
 import 'package:musify/services/common_services.dart';
 import 'package:musify/services/data_manager.dart';
+import 'package:musify/services/genre_radio_launch.dart';
 import 'package:musify/services/listening_stats_service.dart';
 import 'package:musify/services/local_audio_permission.dart';
 import 'package:musify/services/local_audio_service.dart';
@@ -52,8 +54,15 @@ import 'package:musify/utilities/queue_entry_utils.dart';
 import 'package:musify/utilities/song_source.dart';
 import 'package:rxdart/rxdart.dart';
 
+part 'audio_service_car_radio.dart';
+part 'audio_service_radio_launch.dart';
+
 class MusifyAudioHandler extends BaseAudioHandler {
-  MusifyAudioHandler({AudioPlayer? player, this.autoplayLoader}) {
+  MusifyAudioHandler({
+    AudioPlayer? player,
+    this.autoplayLoader,
+    this._carRadioProvider,
+  }) {
     _androidEqualizer = AndroidEqualizer();
     audioPlayer =
         player ??
@@ -114,6 +123,25 @@ class MusifyAudioHandler extends BaseAudioHandler {
   int _catalogLaunchGeneration = -1;
   Future<void>? _genreRefill;
   void Function()? _onGenreEnd;
+  final CatalogRadioProvider? _carRadioProvider;
+  Future<void> _radioHandoff = Future.value();
+  RadioRequest? _pendingRadioLaunch;
+  RadioRequest? _stagedRadio;
+  bool _resumeAfterRadioRollback = false;
+
+  Future<List<Map>?> launchRadio(
+    List<Map> songs, {
+    GenreRadioSession? genre,
+    RadioRequest? selection,
+    bool Function()? isCurrent,
+    void Function()? onGenreEnd,
+  }) => _launchRadio(
+    songs,
+    genre: genre,
+    selection: selection,
+    isCurrent: isCurrent,
+    onGenreEnd: onGenreEnd,
+  );
 
   GenreRadioSession? get _activeGenreRadio {
     if (_genreRadio != null && _genreGeneration != _queueGeneration) {
@@ -135,13 +163,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
         songs.length > 50 ||
         songs.any((s) => !canStartSongRadio(s)))
       return false;
-    _genreRadio?.cancel();
-    _genreRadio = genre;
-    _genreGeneration = _queueGeneration + 1;
-    _genreRefill = null;
-    _genreEndNotified = false;
-    _onGenreEnd = onGenreEnd;
     final generation = _queueGeneration + 1;
+    _attachGenreRadio(genre, onGenreEnd);
     _catalogLaunchGeneration = generation;
     try {
       final success = await startSongRadio(songs, startIndex: startIndex);
@@ -150,6 +173,18 @@ class MusifyAudioHandler extends BaseAudioHandler {
     } finally {
       if (_catalogLaunchGeneration == generation) _catalogLaunchGeneration = -1;
     }
+  }
+
+  void _attachGenreRadio(
+    GenreRadioSession? genre,
+    void Function()? onGenreEnd,
+  ) {
+    _genreRadio?.cancel();
+    _genreRadio = genre;
+    _genreGeneration = _queueGeneration + 1;
+    _genreRefill = null;
+    _genreEndNotified = false;
+    _onGenreEnd = onGenreEnd;
   }
 
   bool isGenreRadioSession(GenreRadioSession session) =>
@@ -764,6 +799,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   void _updatePlaybackState({bool force = false}) {
+    if (_stagedRadio != null) return;
     if (_isUpdatingState) {
       _pendingPlaybackStateUpdate = true;
       _pendingForcedPlaybackStateUpdate |= force;
@@ -849,6 +885,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   void _handleProcessingStateChange(ProcessingState state) {
+    if (_stagedRadio != null) return;
     try {
       if (state == ProcessingState.completed) {
         if (sleepTimerEndOfSong) {
@@ -911,7 +948,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   void _reportPlayerError(Object error, StackTrace stackTrace) {
     // A user changing tracks can interrupt an in-flight load; that is not an
     // unavailable track and must never skip the newly selected song.
-    if (error is PlayerInterruptedException) return;
+    if (_stagedRadio != null || error is PlayerInterruptedException) return;
     logger.audioEvent(
       'player.failed',
       attempt: _songTransitionCounter,
@@ -1766,6 +1803,27 @@ class MusifyAudioHandler extends BaseAudioHandler {
         else
           _queueEntryIds.createSong(song),
     ];
+    _replaceSongRadioQueue(
+      nextQueue,
+      startIndex,
+      preserveSource: preserveSource,
+      sameQueueEntry: sameQueueEntry,
+    );
+    if (preserveSource) {
+      _updatePlaybackState();
+      _preloadUpcomingSongs();
+      return true;
+    }
+    await _playFromQueue(startIndex);
+    return _lastError == null;
+  }
+
+  void _replaceSongRadioQueue(
+    List<Map> nextQueue,
+    int startIndex, {
+    required bool preserveSource,
+    required bool sameQueueEntry,
+  }) {
     _queueGeneration++;
     _songRadioActive = true;
     _playbackErrorRecovery.reset();
@@ -1790,13 +1848,6 @@ class MusifyAudioHandler extends BaseAudioHandler {
     unawaited(Hive.box('settings').put('shuffleEnabled', false));
     _resetPreloadingState();
     _updateQueueMediaItems();
-    if (preserveSource) {
-      _updatePlaybackState();
-      _preloadUpcomingSongs();
-      return true;
-    }
-    await _playFromQueue(startIndex);
-    return _lastError == null;
   }
 
   int get currentQueueIndex => _currentQueueIndex;
@@ -1807,7 +1858,13 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   bool get hasNext => _currentQueueIndex < _queueList.length - 1;
 
-  bool get hasPrevious => _currentQueueIndex > 0 || _historyList.isNotEmpty;
+  bool get hasPrevious =>
+      _currentQueueIndex > 0 || _wrapsToLastSong || _historyList.isNotEmpty;
+
+  bool get _wrapsToLastSong =>
+      _currentQueueIndex == 0 &&
+      repeatNotifier.value == AudioServiceRepeatMode.all &&
+      _queueList.length > 1;
 
   String _recentMediaId(String ytid) => '$_recentMediaIdPrefix$ytid';
 
@@ -2258,11 +2315,12 @@ class MusifyAudioHandler extends BaseAudioHandler {
           playableHint: AndroidContentStyle.gridItemHintValue,
         ),
         _browsableCategory(_rootLiked, _carText('Preferiti', 'Liked Songs')),
-        _browsableCategory(
-          _rootLocal,
-          _carText('Musica locale', 'Local Music'),
-        ),
+        _browsableCategory(_rootRadio, 'Radio'),
       ];
+    }
+
+    if (parentMediaId == _rootRadio) {
+      return RadioGenre.values.map(_carGenreItem).toList(growable: false);
     }
 
     if (parentMediaId == _rootPlaylists) {
@@ -2473,6 +2531,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
   @override
   Future<MediaItem?> getMediaItem(String mediaId) async {
     try {
+      if (_carGenreFromId(mediaId) case final genre?)
+        return _carGenreItem(genre);
       final parsed = _parseSongMediaId(mediaId);
       if (parsed != null) {
         final songs = await _songsForContainer(parsed.container);
@@ -2495,6 +2555,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
     String mediaId, [
     Map<String, dynamic>? extras,
   ]) async {
+    if (mediaId.startsWith(_carGenrePrefix)) return;
     final item = await getMediaItem(mediaId);
     if (item == null) return;
 
@@ -2544,6 +2605,12 @@ class MusifyAudioHandler extends BaseAudioHandler {
     Map<String, dynamic>? extras,
   ]) async {
     try {
+      if (mediaId.startsWith(_carGenrePrefix)) {
+        if (_carGenreFromId(mediaId) case final genre?) {
+          await _startCarGenreRadio(genre);
+        }
+        return;
+      }
       final parsed = _parseSongMediaId(mediaId);
       if (parsed != null &&
           await _playFromContainer(parsed.container, parsed.token)) {
@@ -2576,6 +2643,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
+    if (_stagedRadio case final request?) {
+      _resumeAfterRadioRollback = true;
+      request.cancel();
+      return;
+    }
     if (isPlaybackHeld(_songTransitionCounter)) {
       return retryHeldPlayback(_songTransitionCounter);
     }
@@ -2612,6 +2684,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> pause() async {
+    _pendingRadioLaunch?.cancel();
+    if (_stagedRadio case final request?) {
+      _resumeAfterRadioRollback = false;
+      request.cancel();
+    }
     _playbackErrorRecovery.reset();
     _recoverRuntimeErrors = false;
     if (_currentLoadingIndex >= 0) {
@@ -2632,6 +2709,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    _pendingRadioLaunch?.cancel();
     _genreRadio?.cancel();
     _genreRadio = null;
     _genreRefill = null;
@@ -2987,33 +3065,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
         );
       }
 
-      // Finish the old session and start the new one as one atomic pair, only
-      // after every abort path above is cleared. Finishing before the staleness
-      // re-check let a stale transition kill a newer transition's session.
-      // Do this before awaiting play() so Wrapped starts counting from the
-      // first moments of the new track, not after the async handoff.
-      listeningStatsService
-        ..finishListeningSession(
-          countCurrentTick: true,
-          wasPlaying: wasPlayingBeforeSwap,
-        )
-        ..startListeningSession(song, duration: audioPlayer.duration);
-      _lastError = null;
-      final playbackAttempt = _songTransitionCounter;
-      _recoverRuntimeErrors = true;
-      // just_audio completes play() when playback ends, not when it starts.
-      // Release the loading guard now so runtime errors can advance the queue.
-      unawaited(
-        audioPlayer.play().catchError((Object e, StackTrace stackTrace) {
-          if (playbackAttempt == _songTransitionCounter) {
-            _reportPlayerError(e, stackTrace);
-          }
-        }),
-      );
-      unawaited(updateRecentlyPlayed(song['ytid'], songFallback: song));
-
-      _updatePlaybackState();
-
+      _playLoadedSong(song, wasPlaying: wasPlayingBeforeSwap);
       return true;
     } catch (e) {
       logger.audioEvent(
@@ -3094,6 +3146,26 @@ class MusifyAudioHandler extends BaseAudioHandler {
       _lastError = e.toString();
       return false;
     }
+  }
+
+  void _playLoadedSong(Map song, {required bool wasPlaying}) {
+    // Both paths start the new listening session after accepting the source.
+    listeningStatsService
+      ..finishListeningSession(countCurrentTick: true, wasPlaying: wasPlaying)
+      ..startListeningSession(song, duration: audioPlayer.duration);
+    _lastError = null;
+    final playbackAttempt = _songTransitionCounter;
+    _recoverRuntimeErrors = true;
+    // just_audio completes play() when playback pauses or ends.
+    unawaited(
+      audioPlayer.play().catchError((Object error, StackTrace stackTrace) {
+        if (playbackAttempt == _songTransitionCounter) {
+          _reportPlayerError(error, stackTrace);
+        }
+      }),
+    );
+    unawaited(updateRecentlyPlayed(song['ytid'], songFallback: song));
+    _updatePlaybackState();
   }
 
   Future<bool> _attemptOfflineFallback(
@@ -3407,8 +3479,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
     try {
       if (_currentQueueIndex > 0) {
         await _playFromQueue(_currentQueueIndex - 1);
+      } else if (_wrapsToLastSong) {
+        await _playFromQueue(_queueList.length - 1);
       } else if (_historyList.isNotEmpty) {
-        final lastSong = cloneMap(_historyList.removeLast());
+        final lastSong = cloneMap(_historyList.removeAt(0));
         _queueList.insert(0, lastSong);
         _currentQueueIndex = 0;
         _updateQueueMediaItems();

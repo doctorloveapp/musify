@@ -11,6 +11,7 @@ class RadioRequest {
   final _clock = Stopwatch()..start();
   final _cancelled = Completer<void>();
   bool get cancelled => _cancelled.isCompleted;
+  Future<void> get whenCancelled => _cancelled.future;
   bool get active => !cancelled && _clock.elapsed < budget;
   void cancel() {
     if (!cancelled) _cancelled.complete();
@@ -223,11 +224,13 @@ List<Map> chooseRadioArtwork(List<Map> songs, {Random? random}) {
 }
 
 class SongRadioSession {
-  SongRadioSession(List<Map> tracks, {Random? random})
+  SongRadioSession(List<Map> tracks, {Random? random, Map? seed})
     : songs = List.unmodifiable(tracks.map(Map.unmodifiable)),
+      _seed = seed == null ? null : Map.unmodifiable(seed),
       artwork = chooseRadioArtwork(tracks, random: random);
   final List<Map> songs, artwork;
-  Map get seed => songs.first;
+  final Map? _seed;
+  Map get seed => _seed ?? songs.first;
 }
 
 class SongRadioService {

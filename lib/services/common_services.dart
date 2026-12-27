@@ -1077,6 +1077,7 @@ Future<T> _sponsorSerialCall<T>(Future<T> Function() action) {
 /// is never fetched again.
 Future<void> cacheSponsorBlockSegments(String ytid) async {
   try {
+    if (!sponsorBlockSupport.value || offlineMode.value) return;
     if (getOfflineSongByYtid(ytid)['sponsorSegments'] != null) return;
 
     // Two attempts, spaced out by the queue above; a failure stores nothing so
@@ -1084,9 +1085,15 @@ Future<void> cacheSponsorBlockSegments(String ytid) async {
     // the next time the song plays.
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        final segments = await _sponsorSerialCall(
-          () => _fetchSkipSegments(ytid),
-        );
+        final segments = await _sponsorSerialCall(() async {
+          if (!sponsorBlockSupport.value || offlineMode.value) return null;
+          final offlineSong = getOfflineSongByYtid(ytid);
+          if (offlineSong.isEmpty || offlineSong['sponsorSegments'] != null) {
+            return null;
+          }
+          return _fetchSkipSegments(ytid);
+        });
+        if (segments == null) return;
         await _storeSponsorBlockSegments(ytid, segments);
         return;
       } catch (_) {
