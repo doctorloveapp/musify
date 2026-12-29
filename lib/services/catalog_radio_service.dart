@@ -516,9 +516,12 @@ class GenreRadioSession {
 /// Shared launch sequencing: a later choice revokes earlier work immediately.
 class RadioLaunchGate {
   RadioRequest? _current;
-  RadioRequest begin({Duration budget = const Duration(seconds: 18)}) {
+  RadioRequest begin({
+    Duration budget = const Duration(seconds: 18),
+    bool carSearch = false,
+  }) {
     _current?.cancel();
-    return _current = RadioRequest(budget: budget);
+    return _current = RadioRequest(budget: budget, carSearch: carSearch);
   }
 
   bool owns(RadioRequest request) =>

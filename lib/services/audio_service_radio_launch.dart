@@ -60,6 +60,7 @@ extension _RadioOpening on MusifyAudioHandler {
               );
             } catch (error) {
               // Shared failures should not generate a burst of catalog requests.
+              request.lastFailure = error;
               if (classifyStreamFailure(error) != PlaybackFailure.track)
                 request.cancel();
               return null;
@@ -100,9 +101,15 @@ extension _RadioOpening on MusifyAudioHandler {
       }
       return null;
     } catch (error) {
+      request.lastFailure = error;
       logger.audioEvent('radio.launch_failed', error: error);
       return null;
     } finally {
+      if (selection != null && selection.carSearch) {
+        selection.lastFailure = request.expired
+            ? TimeoutException('radio opening')
+            : request.lastFailure;
+      }
       if (identical(_pendingRadioLaunch, request)) _pendingRadioLaunch = null;
       request.cancel();
     }

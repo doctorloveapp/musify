@@ -11,8 +11,9 @@ final genreRadioVariety = GenreRadioVariety();
 Future<GenreRadioSession?> prepareGenreRadio(
   RadioGenre genre,
   CatalogRadioProvider provider,
-  RadioRequest request,
-) async {
+  RadioRequest request, {
+  void Function(int count)? onCatalogResult,
+}) async {
   final taste = {
     for (final song in [
       ...userLikedSongsList.value,
@@ -22,6 +23,7 @@ Future<GenreRadioSession?> prepareGenreRadio(
   };
   final tracks = await request.run(() => provider.genreTracks(genre, request));
   if (tracks == null || !request.active) return null;
+  onCatalogResult?.call(tracks.length);
   final songs = selectGenreBatch(
     genre,
     tracks,

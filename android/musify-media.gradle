@@ -1,0 +1,24 @@
+// audio_service 0.18.19 exposes neither a pre-Dart engine callback nor
+// PendingIntent extras on PlaybackState. Adapt only its build copy. An
+// upstream change to either insertion point must fail the build visibly.
+plugins.withId('com.android.library') {
+    def generated = layout.buildDirectory.dir('generated/musifyMedia')
+    def prepare = tasks.register('prepareMusifyMedia', Sync) {
+        from(file('src/main/java'))
+        into(generated)
+        doLast {
+            def insert = { String fileName, String anchor, String extra, boolean before ->
+                def file = new File(destinationDir, "com/ryanheise/audioservice/${fileName}.java")
+                def source = file.getText('UTF-8').replace('\r\n', '\n')
+                if (source.count(anchor) != 1) throw new GradleException("Review audio_service hook in $fileName")
+                file.setText(source.replace(anchor, before ? extra + anchor : anchor + extra), 'UTF-8')
+            }
+            insert('AudioServicePlugin', 'flutterEngine = new FlutterEngine(context.getApplicationContext());',
+                '\n            if (context.getApplicationContext() instanceof MusifyMediaHost host) host.attachMediaEngine(flutterEngine);', false)
+            insert('AudioService', 'mediaSession.setPlaybackState(stateBuilder.build());\n        mediaSession.setRepeatMode',
+                'if (errorCode != null && getApplication() instanceof MusifyMediaHost host) host.decorateMediaState(stateBuilder);\n        ', true)
+        }
+    }
+    android.sourceSets.main.java.setSrcDirs([generated, rootProject.file('media-host')])
+    tasks.named('preBuild').configure { dependsOn(prepare) }
+}

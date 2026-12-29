@@ -25,7 +25,9 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:hive/hive.dart';
+import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/localization/app_localizations.dart';
 import 'package:musify/main.dart';
@@ -62,7 +64,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
     AudioPlayer? player,
     this.autoplayLoader,
     this._carRadioProvider,
-  }) {
+    MethodChannel? carRadioChannel,
+  }) : _carChannel = carRadioChannel ??
+           (Platform.isAndroid
+               ? const MethodChannel('com.danilo.musify/car_radio')
+               : null) {
     _androidEqualizer = AndroidEqualizer();
     audioPlayer =
         player ??
@@ -81,6 +87,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
           ),
         );
 
+    _bindCarRadio();
     _setupEventSubscriptions();
     _setupMediaBrowserSubscriptions();
     _updatePlaybackState();
@@ -124,6 +131,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
   Future<void>? _genreRefill;
   void Function()? _onGenreEnd;
   final CatalogRadioProvider? _carRadioProvider;
+  final MethodChannel? _carChannel;
+  RadioRequest? _carSearch;
+  RadioGenre? _carSearchingGenre;
+  ({RadioGenre genre, int ticket})? _carRetry;
+  int _carAttempt = DateTime.now().microsecondsSinceEpoch & 0x3fffffff;
   Future<void> _radioHandoff = Future.value();
   RadioRequest? _pendingRadioLaunch;
   RadioRequest? _stagedRadio;
@@ -2503,6 +2515,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
     Map<String, dynamic>? extras,
   ]) async {
     try {
+      _cancelCarRadio();
       if (query.trim().isEmpty) {
         if (_queueList.isNotEmpty) {
           await play();
@@ -2611,6 +2624,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
         }
         return;
       }
+      _cancelCarRadio();
       final parsed = _parseSongMediaId(mediaId);
       if (parsed != null &&
           await _playFromContainer(parsed.container, parsed.token)) {
@@ -2684,6 +2698,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> pause() async {
+    _cancelCarRadio();
     _pendingRadioLaunch?.cancel();
     if (_stagedRadio case final request?) {
       _resumeAfterRadioRollback = false;
@@ -2709,6 +2724,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    _cancelCarRadio();
     _pendingRadioLaunch?.cancel();
     _genreRadio?.cancel();
     _genreRadio = null;

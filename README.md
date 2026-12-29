@@ -6,7 +6,7 @@
 **La tua musica, le tue playlist. Un solo player per Android.**
 
 <p align="center">
-  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.3"></a>
+  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.4"></a>
   <a href="https://github.com/doctorloveapp/musify"><img src="docs/badges/android.svg" alt="Android 7–16"></a>
   <a href="https://flutter.dev/"><img src="docs/badges/flutter.svg" alt="Flutter con FVM"></a>
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="Licenza GPL-3.0"></a>
@@ -34,7 +34,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice** `11.9.3+2030` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice** `11.9.4+2031` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -144,6 +144,8 @@ Sul nuovo dispositivo i file locali devono essere presenti e ricollegati tramite
 
 Sul cruscotto sono disponibili **Playlist**, **Preferiti** e **Radio**. La scheda Radio raggruppa i 19 generi della Home in **Mainstream**, **Ritmo** e **Atmosfera**. Toccare un genere avvia la relativa radio con il motore già usato sul telefono. I brani locali restano riproducibili dalle playlist e dai Preferiti che li contengono. Le miniature sono servite dal provider dedicato e le liste grandi usano metadati compatti.
 
+La ricerca del genere ha un limite di 18 secondi. Se manca la connessione, il catalogo non restituisce brani o la riproduzione non parte, Musify segnala la causa nella sessione multimediale. **Riprova** ripete la selezione dello stesso genere sui sistemi che mostrano l’azione. In alternativa, toccare di nuovo il genere. Pausa e Stop annullano una ricerca in corso. Nei log, gli eventi `radio.search` e `radio.start` riportano genere, tempi ed esito del tentativo.
+
 Per rendere visibile un APK installato da GitHub:
 
 1. Aprire **Impostazioni Android → Dispositivi connessi → Android Auto**, oppure cercare Android Auto nelle impostazioni del telefono.
@@ -177,7 +179,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.3
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.4
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

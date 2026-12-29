@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:musify/main.dart' show logger;
 import 'package:musify/services/audio_service.dart';
 import 'package:musify/services/catalog_radio_service.dart';
 import 'package:musify/services/io_service.dart';
@@ -63,17 +64,26 @@ class _CarPlayer extends RadioTestPlayer {
 }
 
 class _CarHandler extends MusifyAudioHandler {
-  _CarHandler(_CarPlayer player, FakeCatalogRadio catalog)
-    : super(player: player, carRadioProvider: catalog);
+  _CarHandler(
+    _CarPlayer player,
+    FakeCatalogRadio catalog, {
+    MethodChannel? channel,
+  }) : super(
+         player: player,
+         carRadioProvider: catalog,
+         carRadioChannel: channel,
+       );
 
   final requested = <String>[];
   final unavailable = <String>{};
   bool rejectResolution = false;
+  Object? failure;
 
   @override
   Future<String?> resolveOnlineUrl(Map song) async {
     final id = song['ytid'] as String;
     requested.add(id);
+    if (failure case final error?) throw error;
     return rejectResolution || unavailable.contains(id)
         ? null
         : 'https://audio.test/$id';
@@ -125,6 +135,141 @@ void main() {
     await Hive.close();
     await directory.delete(recursive: true);
   });
+
+  const channel = MethodChannel('com.danilo.musify/car_radio');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  Future<void> tapRetry(int ticket) async {
+    final done = Completer<void>();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      channel.codec.encodeMethodCall(MethodCall('retry', ticket)),
+      (_) => done.complete(),
+    );
+    await done.future;
+  }
+
+  test('absent network, manual retry once and stale ticket ignored', () async {
+    var network = 'absent';
+    messenger.setMockMethodCallHandler(channel, (_) async => network);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await handler.stop();
+    await player.dispose();
+    player = _CarPlayer();
+    handler = _CarHandler(player, catalog, channel: channel);
+    await handler.playFromMediaId('genre_radio:jazz');
+    expect(catalog.genreLookups, 0);
+    expect(
+      handler.playbackState.value.errorMessage,
+      contains('Internet assente'),
+    );
+    expect(logger.logs, contains('result=no_network'));
+    final ticket = handler.playbackState.value.errorCode!;
+    network = 'unvalidated';
+    await Future.wait([tapRetry(ticket), tapRetry(ticket)]);
+    expect(catalog.genreLookups, 1);
+    expect(player.started.single, startsWith('jazz song'));
+    expect(handler.playbackState.value.errorMessage, isNull);
+    await tapRetry(ticket);
+    expect(catalog.genreLookups, 1);
+    expect(logger.logs, contains('found=90 selected=50 result=ready'));
+    expect(logger.logs, contains('queued=50 result=started'));
+  });
+
+  test('deadline preserves playback, one retry starts same genre, late data ignored', () async {
+    await handler.stop();
+    await player.dispose();
+    player = _CarPlayer();
+    handler = _CarHandler(player, catalog, channel: channel);
+    messenger.setMockMethodCallHandler(channel, (_) async => 'validated');
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await handler.playFromMediaId('genre_radio:pop');
+    await player.seek(const Duration(seconds: 23));
+    final queue = handler.queue.value;
+    final pending = catalog.pending[RadioGenre.rock] =
+        Completer<List<GenreTrack>>();
+    final timer = Stopwatch()..start();
+    final first = handler.playFromMediaId('genre_radio:rock');
+    await handler.playFromMediaId('genre_radio:rock');
+    await first;
+    expect(timer.elapsedMilliseconds, greaterThanOrEqualTo(17990));
+    expect(catalog.genreLookups, 2);
+    expect(player.position, const Duration(seconds: 23));
+    expect(player.playing, isTrue);
+    expect(handler.queue.value, same(queue));
+    expect(handler.playbackState.value.playing, isTrue);
+    expect(
+      handler.playbackState.value.errorMessage,
+      contains('Ricerca scaduta'),
+    );
+    expect(logger.logs, contains('result=search_timeout'));
+    catalog.pending.clear();
+    await tapRetry(handler.playbackState.value.errorCode!);
+    pending.complete(catalog.pools[RadioGenre.rock]);
+    await Future<void>.delayed(Duration.zero);
+    expect(catalog.genreLookups, 3);
+    expect(player.started, hasLength(2));
+    expect(player.started.last, startsWith('rock song'));
+  });
+
+  for (final stop in [false, true]) {
+    test('cancel pending catalog on ${stop ? 'stop' : 'pause'}', () async {
+      await handler.playFromMediaId('genre_radio:pop');
+      final pending = catalog.pending[RadioGenre.jazz] =
+          Completer<List<GenreTrack>>();
+      final search = handler.playFromMediaId('genre_radio:jazz');
+      await Future<void>.delayed(Duration.zero);
+      expect(catalog.genreLookups, 2);
+      await (stop ? handler.stop() : handler.pause());
+      await search.timeout(const Duration(seconds: 1));
+      pending.complete(catalog.pools[RadioGenre.jazz]);
+      await Future<void>.delayed(Duration.zero);
+      expect(player.playing, isFalse);
+      expect(player.started.single, startsWith('pop song'));
+      expect(handler.playbackState.value.errorMessage, isNull);
+      expect(logger.logs, contains('result=cancelled'));
+    });
+  }
+
+  test(
+    'empty, network, catalog and playback failures remain distinct',
+    () async {
+      catalog.pools[RadioGenre.rock] = [];
+      await handler.playFromMediaId('genre_radio:rock');
+      expect(
+        handler.playbackState.value.errorMessage,
+        contains('Nessun brano'),
+      );
+      final pending = catalog.pending[RadioGenre.jazz] =
+          Completer<List<GenreTrack>>();
+      final search = handler.playFromMediaId('genre_radio:jazz');
+      await Future<void>.delayed(Duration.zero);
+      pending.completeError(const SocketException('sensitive-url'));
+      await search;
+      expect(
+        handler.playbackState.value.errorMessage,
+        contains('Errore di rete'),
+      );
+      expect(logger.logs, isNot(contains('sensitive-url')));
+      catalog.fail = true;
+      await handler.playFromMediaId('genre_radio:pop');
+      expect(handler.playbackState.value.errorMessage, contains('Catalogo'));
+      catalog.fail = false;
+      handler.rejectResolution = true;
+      await handler.playFromMediaId('genre_radio:pop');
+      expect(
+        handler.playbackState.value.errorMessage,
+        contains('Riproduzione'),
+      );
+      handler.failure = const SocketException('offline');
+      await handler.playFromMediaId('genre_radio:pop');
+      expect(
+        handler.playbackState.value.errorMessage,
+        contains('Errore di rete'),
+      );
+      expect(player.loads, 0);
+    },
+  );
 
   test(
     'browser exposes all genres by group and starts Jazz without UI',

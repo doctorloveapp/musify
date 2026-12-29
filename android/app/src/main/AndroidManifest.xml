@@ -35,13 +35,13 @@
 
     <application
         android:label="Musify"
-        android:name="${applicationName}"
+        android:name=".MusifyApplication"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true">
 
-        <!-- MainActivity extends AudioServiceActivity and also registers the
-             guarded MediaStore channel used by the local library. -->
+        <receiver android:name=".RadioRetryReceiver" android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

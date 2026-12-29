@@ -16,6 +16,10 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+project(":audio_service") {
+    apply(from = rootProject.file("musify-media.gradle"))
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

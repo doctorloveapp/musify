@@ -6,6 +6,7 @@ import 'package:musify/services/lyrics/lyrics_query.dart' show cleanArtist;
 import 'package:musify/services/radio_music_catalog.dart';
 import 'package:musify/services/song_radio_service.dart';
 import 'package:musify/utilities/formatter.dart';
+import 'package:youtube_music_explode_dart/youtube_music_explode_dart.dart';
 
 typedef DiscoveryBrowse = Future<Map<String, dynamic>> Function(
   String id, {
@@ -43,19 +44,18 @@ dynamic radioAt(dynamic value, List<String> path) {
 
 class YouTubeCatalogRadio implements CatalogRadioProvider {
   YouTubeCatalogRadio({
-    DiscoveryBrowse? browse,
+    this._browse,
     Future<Map<String, dynamic>?> Function(String)? profile,
     Future<Map<String, dynamic>?> Function(String)? artistPage,
     Future<List<Map<String, dynamic>>> Function(String)? artists,
     RadioMusicCatalog? relatedCatalog,
-  }) : _browse = browse ?? ytMusicClient.music.browseRadioDiscovery,
-       _profile = profile ?? _catalogArtistProfile,
+  }) : _profile = profile ?? _catalogArtistProfile,
        _artistPage =
            artistPage ??
            ((name) => getArtistProfile(name, preferredName: name)),
        _artists = artists ?? searchVerifiedArtists,
        _related = relatedCatalog ?? RadioMusicCatalog();
-  final DiscoveryBrowse _browse;
+  final DiscoveryBrowse? _browse;
   final Future<Map<String, dynamic>?> Function(String) _profile;
   final Future<Map<String, dynamic>?> Function(String) _artistPage;
   final Future<List<Map<String, dynamic>>> Function(String) _artists;
@@ -158,20 +158,31 @@ class YouTubeCatalogRadio implements CatalogRadioProvider {
     final sources = (await genreSources(request))
         .where((s) => s.genre == genre)
         .toList();
-    final groups = await Future.wait([
-      for (final source in sources) _readSource(source, request),
-    ]);
-    final result = groups.expand((g) => g).toList();
-    if (!request.cancelled && result.isNotEmpty) _pools[genre] = result;
-    return result;
+    if (!request.active) return [];
+    final transport = request.carSearch && _browse == null
+        ? YoutubeMusicExplode()
+        : null;
+    final browse =
+        _browse ?? (transport ?? ytMusicClient).music.browseRadioDiscovery;
+    try {
+      final groups = await Future.wait([
+        for (final source in sources) _readSource(source, request, browse),
+      ]);
+      final result = groups.expand((g) => g).toList();
+      if (request.active && result.isNotEmpty) _pools[genre] = result;
+      return result;
+    } finally {
+      transport?.close();
+    }
   }
 
   Future<List<GenreTrack>> _readSource(
     GenreSource source,
     RadioRequest request,
+    DiscoveryBrowse browse,
   ) async {
     final result = <GenreTrack>[];
-    var page = await request.run(() => _browse(source.id));
+    var page = await request.run(() => browse(source.id));
     if (page == null || !validEditorialPlaylist(page, source)) return [];
     final tokens = <String>{};
     for (var i = 0; i < 5 && page != null && request.active; i++) {
@@ -201,7 +212,7 @@ class YouTubeCatalogRadio implements CatalogRadioProvider {
       }
       if (token == null || !tokens.add(token) || result.length >= 400) break;
       final next = token;
-      page = await request.run(() => _browse(source.id, continuation: next));
+      page = await request.run(() => browse(source.id, continuation: next));
     }
     return result.take(400).toList();
   }

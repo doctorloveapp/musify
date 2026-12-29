@@ -6,13 +6,21 @@ import 'package:musify/utilities/song_source.dart';
 /// A session-scoped deadline. Timed-out work cannot publish results or start
 /// another catalog request; shared YouTube clients are never closed here.
 class RadioRequest {
-  RadioRequest({this.budget = const Duration(seconds: 12)});
+  RadioRequest({
+    this.budget = const Duration(seconds: 12),
+    this.carSearch = false,
+  });
   final Duration budget;
   final _clock = Stopwatch()..start();
   final _cancelled = Completer<void>();
   bool get cancelled => _cancelled.isCompleted;
   Future<void> get whenCancelled => _cancelled.future;
-  bool get active => !cancelled && _clock.elapsed < budget;
+  bool get expired => _clock.elapsed >= budget;
+  bool get active => !cancelled && !expired;
+  Object? lastFailure;
+  // Set only for a car search. Its transport can be closed on cancellation
+  // without interrupting the shared music catalog or audio streams.
+  final bool carSearch;
   void cancel() {
     if (!cancelled) _cancelled.complete();
   }
@@ -26,7 +34,8 @@ class RadioRequest {
         _cancelled.future.then<T?>((_) => null),
       ]);
       return active ? result : null;
-    } catch (_) {
+    } catch (error) {
+      if (!cancelled) lastFailure = error;
       return null;
     }
   }
