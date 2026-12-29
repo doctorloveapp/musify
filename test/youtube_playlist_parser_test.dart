@@ -62,7 +62,7 @@ Map<String, dynamic> _token(String value) => {
     },
   },
 };
-Map<String, dynamic> _page(List<Map<String, dynamic>> items) => {
+Map<String, dynamic> _page(List<Object?> items) => {
   'contents': {
     'twoColumnBrowseResultsRenderer': {
       'tabs': [
@@ -94,7 +94,14 @@ String _html(Map<String, dynamic> data, {bool dedicated = false}) => dedicated
     : '<script>var ytInitialData = ${jsonEncode(data)};</script>';
 
 class _Client extends YoutubeHttpClient {
-  _Client({this.musicEmpty = false, this.stuck = false});
+  _Client({
+    this.musicEmpty = false,
+    this.stuck = false,
+    this.tail,
+    this.initial,
+  });
+  final List<Object?>? initial;
+  final List<Object?>? tail;
   final bool musicEmpty;
   final bool stuck;
   final posts = <Map<String, dynamic>>[];
@@ -107,8 +114,18 @@ class _Client extends YoutubeHttpClient {
     bool validate = false,
   }) async {
     posts.add(data);
+    if (initial != null) return _page(initial!);
     if (musicEmpty) return {};
     final continuation = data['continuation'] as String?;
+    if (continuation != null && tail != null) {
+      return {
+        'onResponseReceivedCommands': [
+          {
+            'reloadContinuationItemsCommand': {'continuationItems': tail},
+          },
+        ],
+      };
+    }
     final start = continuation == null ? 0 : int.parse(continuation);
     final items = [
       for (var n = start; n < start + 100; n++) _music(n),
@@ -146,11 +163,95 @@ class _Client extends YoutubeHttpClient {
     bool validate = true,
   }) async {
     htmlReads++;
-    return _html(_page([_classic(1)]));
+    return _html(_page(initial == null ? [_classic(1)] : []));
   }
 }
 
 void main() {
+  test(
+    'unreadable first page cannot be confirmed by an empty fallback',
+    () async {
+      final client = _Client(initial: [null, 42]);
+      addTearDown(client.close);
+      await expectLater(
+        PlaylistClient(client)
+            .getVideos('PLabcdefghijklmnop', rejectPartial: true)
+            .toList(),
+        throwsStateError,
+      );
+      expect(client.htmlReads, 1);
+    },
+  );
+
+  test(
+    'known empty remains distinct from an unknown playlist structure',
+    () async {
+      final client = _Client(initial: []);
+      addTearDown(client.close);
+      expect(
+        await PlaylistClient(client)
+            .getVideos('PLabcdefghijklmnop', rejectPartial: true)
+            .toList(),
+        isEmpty,
+      );
+      expect(PlaylistPage.parse(_html({}), 'PLtest').isKnownEmpty, isFalse);
+    },
+  );
+
+  for (final (label, tail) in <(String, List<Object?>)>[
+    ('invalid values', [false, null]),
+    ('mixed', [_music(100), 42]),
+    (
+      'unknown rows',
+      [
+        <String, dynamic>{'unexpected': true},
+      ],
+    ),
+    ('invalid token', [_music(100), _token('')]),
+  ]) {
+    test('rejects $label in continuations for cache and membership', () async {
+      for (final strict in [true, false]) {
+        final client = _Client(tail: tail);
+        addTearDown(client.close);
+        await expectLater(
+          PlaylistClient(client)
+              .getVideos(
+                'PLabcdefghijklmnop',
+                requireComplete: strict,
+                rejectPartial: !strict,
+              )
+              .toList(),
+          throwsStateError,
+        );
+        expect(client.posts, hasLength(2));
+      }
+    });
+  }
+
+  test(
+    'a recognized empty final page is valid after a nonempty page',
+    () async {
+      final client = _Client(tail: []);
+      addTearDown(client.close);
+      final videos = await PlaylistClient(client)
+          .getVideos('PLabcdefghijklmnop', requireComplete: true)
+          .toList();
+      expect(videos, hasLength(100));
+    },
+  );
+
+  test('cache rejects a repeated pagination token', () async {
+    final client = _Client(stuck: true);
+    addTearDown(client.close);
+    await expectLater(
+      PlaylistClient(client)
+          .getVideos('PLabcdefghijklmnop', rejectPartial: true)
+          .toList(),
+      throwsStateError,
+    );
+    expect(client.posts, hasLength(2));
+  });
+
   for (final dedicated in [false, true]) {
     test('classic playlist parser: dedicated JSON = $dedicated', () {
       final page = PlaylistPage.parse(

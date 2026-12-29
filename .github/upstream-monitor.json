@@ -2,8 +2,8 @@
   "schema_version": 1,
   "repository": "gokadzev/Musify",
   "branch": "master",
-  "baseline_commit": "8be859f5870df751a19fd5e27af290399b472611",
-  "baseline_note": "Revisione del 27 dicembre 2026. Adattate in 11.9.1 le correzioni Precedente, ricerca e SponsorBlock. Decisioni sulle altre modifiche in docs/upstream-reviews/2026-12-27.md.",
+  "baseline_commit": "bcb12ec3ee048d22ff9c73a5bbeb59af3f2773c0",
+  "baseline_note": "Revisione manuale del 29 dicembre 2026. Adattamenti selettivi per coda, avvio diretto, statistiche, timer e lettura delle playlist nella 11.9.6. Dettagli in docs/upstream-reviews/2026-12-29.md.",
   "watched_paths": [
     "packages/youtube_explode_dart/lib/",
     "packages/youtube_music_explode_dart/lib/",

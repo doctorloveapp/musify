@@ -40,6 +40,13 @@ class PlaylistPage extends YoutubePage<_InitialData> {
         super(parser.parse(raw), (root) => _InitialData(root));
 
   String? get continuationToken => initialData.continuationToken;
+  bool get hasItemList => initialData.items != null;
+  bool get isKnownEmpty =>
+      initialData.exists &&
+      initialData.items?.isEmpty == true &&
+      !hasInvalidItems;
+  bool get hasInvalidItems => initialData.invalidItems;
+  bool get hasContinuationMarker => initialData.hasContinuationMarker;
 
   Future<PlaylistPage?> nextPage(YoutubeHttpClient httpClient) async {
     final token = initialData.continuationToken;
@@ -80,7 +87,8 @@ class PlaylistPage extends YoutubePage<_InitialData> {
     return retry(httpClient, () async {
       final raw = await httpClient.getString(url);
       final page = PlaylistPage.parse(raw, id);
-      if (page.initialData.exists && page.videos.isNotEmpty) return page;
+      if (page.initialData.exists &&
+          (page.videos.isNotEmpty || page.hasContinuationMarker)) return page;
 
       // Fallback: fetch via the browse API. Needed for Mixes and YT Music playlists
       // whose initial HTML page doesn't embed the video list.
@@ -93,7 +101,10 @@ class PlaylistPage extends YoutubePage<_InitialData> {
         });
         final browsePage = PlaylistPage.id(
             id, _InitialData(data), page.initialData.visitorData);
-        if (browsePage.videos.isNotEmpty) return browsePage;
+        if (browsePage.videos.isNotEmpty ||
+            browsePage.hasContinuationMarker ||
+            (!page.hasItemList && browsePage.hasItemList) ||
+            browsePage.hasInvalidItems) return browsePage;
       } catch (_) {
         // Browse failed — fall through and return what we have.
       }
@@ -169,7 +180,7 @@ class _InitialData extends InitialData {
   }();
 
   String? get continuationToken {
-    final items = _videoItems;
+    final items = this.items;
     if (items == null) return null;
 
     // Classic shape: continuationItemRenderer.
@@ -212,9 +223,17 @@ class _InitialData extends InitialData {
     return null;
   }
 
-  /// The flat list of items (videos + continuation marker) for the current page.
-  /// Handles both continuation responses and initial page loads.
-  List<JsonMap>? get _videoItems {
+  // Preserve the difference between [], a missing container and corrupt rows.
+  late final _rawItems = _findItems();
+  late final items = _rawItems?.whereType<JsonMap>().toList(growable: false);
+  bool get invalidItems => items?.length != _rawItems?.length;
+  bool get hasContinuationMarker =>
+      items?.any((row) =>
+          row.containsKey('continuationItemRenderer') ||
+          row.containsKey('continuationItemViewModel')) ??
+      false;
+
+  List<dynamic>? _findItems() {
     // Continuation responses arrive under onResponseReceivedActions/Commands.
     final actions = root.getJson<List<dynamic>>('onResponseReceivedActions') ??
         root.getJson<List<dynamic>>('onResponseReceivedCommands');
@@ -224,7 +243,7 @@ class _InitialData extends InitialData {
                 'appendContinuationItemsAction/continuationItems') ??
             action.getJson<List<dynamic>>(
                 'reloadContinuationItemsCommand/continuationItems');
-        if (items != null) return items.cast<JsonMap>();
+        if (items != null) return items;
       }
     }
 
@@ -234,7 +253,7 @@ class _InitialData extends InitialData {
     for (final section in musicSections?.cast<JsonMap>() ?? const <JsonMap>[]) {
       final contents =
           section.getJson<List<dynamic>>('musicPlaylistShelfRenderer/contents');
-      if (contents != null) return contents.cast<JsonMap>();
+      if (contents != null) return contents;
     }
 
     // Initial page: tabs → sectionList → itemSection → playlistVideoListRenderer.
@@ -252,10 +271,10 @@ class _InitialData extends InitialData {
             section.getJson<List<dynamic>>('itemSectionRenderer/contents');
         if (itemContents == null) continue;
 
-        for (final item in itemContents.cast<JsonMap>()) {
+        for (final item in itemContents.whereType<JsonMap>()) {
           final contents =
               item.getJson<List<dynamic>>('playlistVideoListRenderer/contents');
-          if (contents != null) return contents.cast<JsonMap>();
+          if (contents != null) return contents;
         }
 
         // Newer layout: the videos sit directly in itemSectionRenderer/contents
@@ -265,8 +284,9 @@ class _InitialData extends InitialData {
         if (itemContents.any((e) =>
             e is Map &&
             (e.containsKey('lockupViewModel') ||
-                e.containsKey('continuationItemRenderer')))) {
-          return itemContents.cast<JsonMap>();
+                e.containsKey('continuationItemRenderer') ||
+                e.containsKey('continuationItemViewModel')))) {
+          return itemContents;
         }
       }
     }
@@ -274,7 +294,7 @@ class _InitialData extends InitialData {
   }
 
   List<_Video> get playlistVideos {
-    final items = _videoItems;
+    final items = this.items;
     if (items == null) return const [];
 
     final result = <_Video>[];

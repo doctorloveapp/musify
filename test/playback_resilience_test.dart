@@ -10,6 +10,7 @@ import 'package:hive/hive.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/main.dart' as app;
 import 'package:musify/services/audio_service.dart';
+import 'package:musify/services/common_services.dart' show userRecentlyPlayed;
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/settings_manager.dart';
@@ -28,6 +29,7 @@ class _SimulatedAudioPlayer extends AudioPlayer {
     PlayerState(false, ProcessingState.idle),
   );
   final attemptedUris = <String>[];
+  Completer<void>? nextSourceCompletion;
   Completer<void>? _playback;
 
   @override
@@ -65,6 +67,9 @@ class _SimulatedAudioPlayer extends AudioPlayer {
       throw error;
     }
     states.add(PlayerState(false, ProcessingState.ready));
+    final completion = nextSourceCompletion;
+    nextSourceCompletion = null;
+    if (completion != null) await completion.future;
     return duration;
   }
 
@@ -83,6 +88,11 @@ class _SimulatedAudioPlayer extends AudioPlayer {
 
   @override
   Future<void> stop() => pause();
+  @override
+  Future<void> seek(Duration? position, {int? index}) async {
+    resumedAt = position;
+  }
+
   @override
   Future<void> setAndroidAudioAttributes(
     AndroidAudioAttributes attributes,
@@ -294,6 +304,126 @@ void main() {
       expect(skips, hasLength(1));
     },
   );
+
+  test('a timed sleep replaces end-of-song mode', () async {
+    addTearDown(handler.cancelSleepTimer);
+    await handler.setSleepTimerEndOfSong();
+    expect(handler.sleepTimerEndOfSong, isTrue);
+    await handler.setSleepTimer(const Duration(minutes: 15));
+    expect(handler.sleepTimerEndOfSong, isFalse);
+  });
+
+  test(
+    'replay credits the direct track instead of the previous queue',
+    () async {
+      await handler.addPlaylistToQueue([_song('queued')], replace: true);
+      expect(await handler.playSong(_song('shared')), isTrue);
+      final count = userRecentlyPlayed.value.first['listeningCount'] as int;
+      await handler.playAgain();
+      expect(player.resumedAt, Duration.zero);
+      expect(userRecentlyPlayed.value.first['ytid'], 'local:shared');
+      expect(userRecentlyPlayed.value.first['listeningCount'], count + 1);
+      expect(handler.currentSong!['ytid'], 'local:queued');
+    },
+  );
+
+  test(
+    'unshuffle keeps added entries, duplicates and the current source',
+    () async {
+      await handler.addPlaylistToQueue([_song('a'), _song('b')], replace: true);
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.addPlaylistToQueue([_song('a'), _song('c')]);
+      await handler.addToQueue(_song('manual'), playNext: true);
+      final before = handler.queue.value.map((item) => item.id).toSet();
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      expect(handler.queue.value.map((item) => item.id).toSet(), before);
+      expect(handler.queue.value.map((item) => item.extras!['ytid']), [
+        'local:a',
+        'local:manual',
+        'local:b',
+        'local:a',
+        'local:c',
+      ]);
+      expect(player.attemptedUris, hasLength(1));
+    },
+  );
+
+  test(
+    'unshuffle keeps a playing manual addition and never restores a deletion',
+    () async {
+      await handler.addPlaylistToQueue([_song('a'), _song('b')], replace: true);
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      await handler.addToQueue(_song('manual'), playNext: true);
+      await handler.skipToNext();
+      await handler.removeFromQueue(2);
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      expect(handler.currentSong!['ytid'], 'local:manual');
+      expect(handler.queue.value, hasLength(2));
+      expect(player.attemptedUris, hasLength(2));
+    },
+  );
+
+  test('unshuffle does not replay a manual entry already passed', () async {
+    await handler.addPlaylistToQueue([_song('a'), _song('b')], replace: true);
+    await handler.setShuffleMode(AudioServiceShuffleMode.all);
+    await handler.addToQueue(_song('manual'), playNext: true);
+    await handler.skipToNext();
+    await handler.skipToNext();
+    await handler.setShuffleMode(AudioServiceShuffleMode.none);
+    expect(handler.queue.value.map((item) => item.extras!['ytid']), [
+      'local:a',
+      'local:manual',
+      'local:b',
+    ]);
+    expect(handler.currentSong!['ytid'], 'local:b');
+    expect(handler.hasNext, isFalse);
+  });
+
+  for (final replacement in ['pause', 'stop', 'direct', 'queue', 'radio']) {
+    test('late direct load yields to $replacement', () async {
+      offlineMode.value = false;
+      sponsorBlockSupport.value = false;
+      final h = handler as _TestHandler;
+      final url = h.pending['slow'] = Completer<String?>();
+      final late = h.playSong(_online('slow'));
+      await Future<void>.delayed(Duration.zero);
+      expect(h.requests, ['slow']);
+      switch (replacement) {
+        case 'pause':
+          await h.pause();
+        case 'stop':
+          await h.stop();
+        case 'direct':
+          expect(await h.playSong(_song('new')), isTrue);
+        case 'queue':
+          await h.addPlaylistToQueue([_song('new')], replace: true);
+        case 'radio':
+          final started = await h.launchRadio([_online('r0000001234')]);
+          expect(started?.single['ytid'], 'r0000001234');
+      }
+      url.complete('https://example.test/slow');
+      expect(await late, isFalse);
+      expect(player.attemptedUris, [
+        if (replacement == 'direct' || replacement == 'queue')
+          'content://musify.test/audio/new',
+        if (replacement == 'radio') 'https://example.test/r0000001234/2',
+      ]);
+      expect(skips, isEmpty);
+    });
+  }
+
+  test('an obsolete source completion cannot stop the newer source', () async {
+    final gate = player.nextSourceCompletion = Completer<void>();
+    final first = handler.playSong(_song('old'));
+    await Future<void>.delayed(Duration.zero);
+    expect(player.attemptedUris, ['content://musify.test/audio/old']);
+    expect(await handler.playSong(_song('new')), isTrue);
+    gate.complete();
+    expect(await first, isFalse);
+    expect(player.playing, isTrue);
+    expect(player.attemptedUris.last, 'content://musify.test/audio/new');
+    expect(handler.mediaItem.value?.extras?['ytid'], 'local:new');
+  });
 
   test('pause during recovery prevents late resume', () async {
     offlineMode.value = false;

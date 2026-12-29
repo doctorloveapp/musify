@@ -1448,21 +1448,27 @@ Future<List> getSongsFromPlaylist(
   dynamic playlistId, {
   String? playlistImage,
 }) async {
-  final songList = await getData('cache', 'playlistSongs$playlistId') ?? [];
+  final cached = await getData('cache', 'playlistSongs$playlistId');
+  if (cached is List && cached.isNotEmpty) return cached;
+  return _fetchPlaylistSongs(playlistId, playlistImage: playlistImage);
+}
 
-  if (songList.isEmpty) {
-    await for (final song in ytClient.playlists.getVideos(playlistId)) {
-      songList.add(
-        returnSongLayout(songList.length, song, playlistImage: playlistImage),
-      );
-    }
-
-    unawaited(
-      addOrUpdateData<List>('cache', 'playlistSongs$playlistId', songList),
+Future<List> _fetchPlaylistSongs(
+  dynamic playlistId, {
+  String? playlistImage,
+}) async {
+  // Stage in a fresh list. A failed continuation must not mutate a cached list.
+  final songs = <Map>[];
+  await for (final song in ytClient.playlists.getVideos(
+    playlistId,
+    rejectPartial: true,
+  )) {
+    songs.add(
+      returnSongLayout(songs.length, song, playlistImage: playlistImage),
     );
   }
-
-  return songList;
+  unawaited(addOrUpdateData<List>('cache', 'playlistSongs$playlistId', songs));
+  return songs;
 }
 
 Future updatePlaylistList(BuildContext context, String playlistId) async {
@@ -1486,15 +1492,7 @@ Future updatePlaylistList(BuildContext context, String playlistId) async {
   }
 
   try {
-    final songList = [];
-    await for (final song in ytClient.playlists.getVideos(normalizedId)) {
-      songList.add(returnSongLayout(songList.length, song));
-    }
-
-    playlist['list'] = songList;
-    unawaited(
-      addOrUpdateData<List>('cache', 'playlistSongs$normalizedId', songList),
-    );
+    playlist['list'] = await _fetchPlaylistSongs(normalizedId);
     showToast(context, context.l10n!.playlistUpdated);
     return playlist;
   } catch (e, stackTrace) {
