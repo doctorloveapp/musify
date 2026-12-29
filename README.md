@@ -6,7 +6,7 @@
 **La tua musica, le tue playlist. Un solo player per Android.**
 
 <p align="center">
-  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.4"></a>
+  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.5"></a>
   <a href="https://github.com/doctorloveapp/musify"><img src="docs/badges/android.svg" alt="Android 7–16"></a>
   <a href="https://flutter.dev/"><img src="docs/badges/flutter.svg" alt="Flutter con FVM"></a>
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="Licenza GPL-3.0"></a>
@@ -34,7 +34,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice** `11.9.4+2031` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice** `11.9.5+2032` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -45,7 +45,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
 - **Radio dal brano:** fino a 50 brani affini, con continuità audio quando il brano scelto è già in riproduzione.
 - **Radio da artista:** avvio dal menu del brano o dal pulsante nella pagina Artista. Parte dai brani più famosi dell'artista e li distribuisce nella sessione insieme ad affini e collaboratori ricavati dal catalogo.
 - **Radio per genere:** 19 pulsanti Glass in fondo alla Home, divisi in Mainstream, Ritmo e Atmosfera, con colori e sfumature dedicati. Avvio diretto e rifornimento della coda con brani verificati.
-- **Novità:** scoperte recenti personalizzate, con esclusione per identità e registrazione dei brani già nei Preferiti o nelle playlist.
+- **Novità:** scoperte recenti personalizzate, con verifica di ID e versioni alternative già nei Preferiti o nelle playlist. La sezione punta a 12 proposte e cerca altre uscite pertinenti quando le proposte scendono sotto 10. Gli aggiornamenti conservano le scoperte ancora valide.
 - Raccomandazioni, statistiche e Time Machine, con riepiloghi di ascolto.
 
 ### Libreria e playlist
@@ -179,7 +179,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.4
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.5
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

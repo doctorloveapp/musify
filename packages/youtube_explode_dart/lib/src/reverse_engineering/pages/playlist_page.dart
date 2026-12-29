@@ -39,6 +39,8 @@ class PlaylistPage extends YoutubePage<_InitialData> {
         _useMusicClient = false,
         super(parser.parse(raw), (root) => _InitialData(root));
 
+  String? get continuationToken => initialData.continuationToken;
+
   Future<PlaylistPage?> nextPage(YoutubeHttpClient httpClient) async {
     final token = initialData.continuationToken;
     if (token == null || token.isEmpty) return null;

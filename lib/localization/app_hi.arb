@@ -309,6 +309,7 @@
   "collectionUnderMinute": "1 मिनट से कम",
   "newDiscoveries": "नई खोजें",
   "newDiscoveriesHint": "आपकी पसंद के अनुसार हाल की रिलीज़, उपलब्ध होने पर।",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "नई रिलीज़ खोजने के लिए ऑनलाइन हों।",
   "startupFailed": "Musify शुरू नहीं हो सका। सहेजा गया डेटा सुरक्षित है। फिर कोशिश करें।",
   "startupRetry": "फिर कोशिश करें",

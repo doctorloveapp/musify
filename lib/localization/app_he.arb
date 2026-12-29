@@ -309,6 +309,7 @@
   "collectionUnderMinute": "פחות מדקה",
   "newDiscoveries": "תגליות חדשות",
   "newDiscoveriesHint": "מהדורות חדשות לפי הטעם המוזיקלי שלך, כשיהיו זמינות.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "יש להתחבר לרשת כדי לגלות מהדורות חדשות.",
   "startupFailed": "לא ניתן להפעיל את Musify. הנתונים השמורים נשמרו. יש לנסות שוב.",
   "startupRetry": "ניסיון נוסף",

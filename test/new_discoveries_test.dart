@@ -43,11 +43,14 @@ Video discoveryVideo(
   DateTime? date,
   bool live = false,
   int views = 10000,
+  String title = 'New music',
+  String artist = 'Artist',
+  String channel = 'UC0000000000000000000001',
 }) => Video(
   VideoId(id),
-  'New music',
-  'Artist',
-  ChannelId('UC0000000000000000000001'),
+  title,
+  artist,
+  ChannelId(channel),
   date,
   null,
   date,
@@ -98,6 +101,37 @@ void main() {
       );
     },
   );
+  test(
+    'legacy formats and canonical video aliases cannot reenter the list',
+    () {
+      for (final suffix in [
+        'Live 2026',
+        'Acoustic Version',
+        'Remastered 2026',
+        'feat. Ospite',
+      ]) {
+        final library = DiscoveryLibrary([
+          freshSong(1, title: 'Cerchio $suffix'),
+        ]);
+        expect(library.owns(freshSong(2, title: 'Cerchio')), isTrue);
+      }
+      final library = DiscoveryLibrary([
+        freshSong(1, title: 'Un altro titolo'),
+      ]);
+      expect(
+        library.owns({
+          ...freshSong(2, title: 'Cerchio'),
+          'discoveryCatalogId': freshSong(1)['ytid'],
+        }),
+        isTrue,
+      );
+      expect(
+        discoveryTitle(freshSong(4, title: 'Live and Let Die')),
+        'live and let die',
+      );
+    },
+  );
+
   test('measured growth is preferred to lifetime popularity once observations exist', () {
     final selection = selectDiscoveries(
       [
@@ -258,25 +292,57 @@ void main() {
         expect(controller.items, isEmpty);
       },
     );
-    test('fresh cache is re-filtered, like additions vanish immediately, no refetch', () async {
-      final catalog = FakeDiscoveriesCatalog(
-        (_) async => throw StateError('must use cache'),
-      );
-      controller = make(
-        catalog,
-        cache: () async => {
-          'at': discoveryNow.toIso8601String(),
-          'songs': [freshSong(1), freshSong(2)],
-        },
-      );
-      await controller.refresh();
-      expect(controller.items, hasLength(2));
-      expect(catalog.calls, 0);
-      owned.value = [freshSong(3, title: 'New song 1 (Live)')];
-      expect(controller.items.map((s) => s['ytid']), [freshSong(2)['ytid']]);
-      await controller.refresh();
-      expect(catalog.calls, 0);
-    });
+    test(
+      'short fresh cache is re-filtered and refilled at most once per cooldown',
+      () async {
+        final catalog = FakeDiscoveriesCatalog(
+          (_) async => [freshSong(4, artist: 'Other')],
+        );
+        controller = make(
+          catalog,
+          cache: () async => {
+            'at': discoveryNow.toIso8601String(),
+            'songs': [freshSong(1), freshSong(2)],
+          },
+        );
+        await controller.refresh();
+        expect(controller.items, hasLength(3));
+        expect(catalog.calls, 1);
+        owned.value = [freshSong(3, title: 'New song 1 Live 2026')];
+        expect(
+          controller.items.map((s) => s['ytid']),
+          unorderedEquals([freshSong(2)['ytid'], freshSong(4)['ytid']]),
+        );
+        await controller.refresh();
+        expect(catalog.calls, 1);
+      },
+    );
+    test(
+      'partial discovery survives timeout and playback rechecks ownership',
+      () async {
+        final pending = Completer<List<Map>>();
+        controller = make(
+          FakeDiscoveriesCatalog((request) {
+            request.onCandidates?.call([freshSong(4, artist: 'Other')]);
+            return pending.future;
+          }),
+          cache: () async => {
+            'at': discoveryNow.toIso8601String(),
+            'songs': [freshSong(1), freshSong(2)],
+          },
+        );
+        await controller.refresh();
+        expect(controller.items, hasLength(3));
+        expect(controller.status, 'timeout');
+        owned.value.add(freshSong(4, title: 'Metadata altered'));
+        expect(
+          controller.songsForPlayback().map((s) => s['ytid']),
+          unorderedEquals([freshSong(1)['ytid'], freshSong(2)['ytid']]),
+        );
+        pending.complete([freshSong(5)]);
+      },
+    );
+
     test('ownership change or offline while network pending suppresses stale result', () async {
       final pending = Completer<List<Map>>();
       controller = make(FakeDiscoveriesCatalog((_) => pending.future));
@@ -343,4 +409,75 @@ void main() {
     expect(result.single['ytid'], recent.id.value);
     expect(result.single['discoveryMusicVerified'], true);
   });
+  test(
+    'catalog keeps an album among singles and expands into diverse profiles',
+    () async {
+      String channel(int n) => 'UC${n.toString().padLeft(22, '0')}';
+      final reads = <String>[];
+      final tracks = <String, List<Video>>{
+        for (var n = 0; n < 4; n++)
+          'Artist $n': [
+            for (var i = 0; i < 3; i++)
+              discoveryVideo(
+                'new000000$n$i',
+                date: discoveryNow,
+                title: 'Track $n $i',
+                artist: 'Artist $n',
+                channel: channel(n),
+              ),
+          ],
+      };
+      final catalog = YouTubeDiscoveriesCatalog(
+        artists: (name) async => [
+          MusicArtist(id: channel(int.parse(name.split(' ').last)), name: name),
+        ],
+        profile: (id) async {
+          final n = int.parse(id.substring(2));
+          return MusicArtistProfile(
+            id: id,
+            name: 'Artist $n',
+            releases: [
+              for (var i = 0; i < 4; i++)
+                MusicAlbum(
+                  'MPRE$n$i',
+                  'Release $n $i',
+                  year: '2026',
+                  type: i == 3
+                      ? MusicReleaseType.album
+                      : MusicReleaseType.single,
+                ),
+            ],
+            relatedArtists: n == 0
+                ? [MusicArtist(id: channel(3), name: 'Artist 3')]
+                : [],
+          );
+        },
+        album: (id) async {
+          reads.add(id);
+          final n = int.parse(id[4]);
+          return MusicReleasePage(
+            id: id,
+            title: id,
+            artist: 'Artist $n',
+            artistId: channel(n),
+            tracks: id.endsWith('3') ? tracks['Artist $n']! : [],
+          );
+        },
+        search: (name) async => tracks[name]!,
+        now: () => discoveryNow,
+      );
+      final request = DiscoveryRequest(const Duration(seconds: 2));
+      var publications = 0;
+      request.onCandidates = (_) => publications++;
+      final result = await catalog.candidates([
+        for (var n = 0; n < 3; n++) freshSong(90 + n, artist: 'Artist $n'),
+      ], request);
+      expect(reads.where((id) => id.endsWith('3')), hasLength(4));
+      expect(publications, 4);
+      expect(
+        selectDiscoveries(result, DiscoveryLibrary([]), discoveryNow),
+        hasLength(12),
+      );
+    },
+  );
 }

@@ -12,6 +12,7 @@ import 'package:musify/screens/home_page.dart';
 import 'package:musify/screens/playlist_page.dart';
 import 'package:musify/screens/user_songs_page.dart';
 import 'package:musify/services/common_services.dart';
+import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/new_discoveries_library.dart';
@@ -325,8 +326,17 @@ void main() {
         'list': [freshSong(4)],
       },
     ];
-    final adapter = DiscoveryLibraryAdapter();
-    final library = adapter.known();
+    final adapter = DiscoveryLibraryAdapter(
+      loadMembership: (id, _) async => id == 'PLknown'
+          ? [freshSong(4)]
+          : throw StateError('fixture missing'),
+    );
+    expect(adapter.known().complete, false);
+    offlineMode.value = false;
+    final library = await adapter.resolve(
+      DiscoveryRequest(const Duration(seconds: 1)),
+    );
+    offlineMode.value = true;
     expect(library.complete, true);
     for (var i = 1; i <= 4; i++) expect(library.owns(freshSong(i)), true);
     userPlaylists.value = ['PLunknown'];
@@ -338,6 +348,37 @@ void main() {
       false,
     );
   });
+
+  test(
+    'a cache update invalidates an already resolved remote membership',
+    () async {
+      offlineMode.value = false;
+      const id = 'PLfixtureNovita';
+      userPlaylists.value = [id];
+      var remote = [freshSong(1)];
+      var loads = 0;
+      final adapter = DiscoveryLibraryAdapter(
+        loadMembership: (_, _) async {
+          loads++;
+          return List.of(remote);
+        },
+      );
+      Future<DiscoveryLibrary> resolve() =>
+          adapter.resolve(DiscoveryRequest(const Duration(seconds: 2)));
+      final initial = await resolve();
+      expect(initial.complete, isTrue);
+      expect(initial.owns(freshSong(2)), isFalse);
+      expect((await resolve()).complete, isTrue);
+      expect(loads, 1);
+      remote = [freshSong(1), freshSong(2)];
+      await addOrUpdateData('cache', 'playlistSongs$id', remote);
+      expect(adapter.known().complete, isFalse);
+      expect(adapter.known().owns(freshSong(2)), isTrue);
+      expect((await resolve()).owns(freshSong(2)), isTrue);
+      expect(adapter.known().complete, isTrue);
+      expect(loads, 2);
+    },
+  );
 
   testWidgets(
     'actual Home orders Time Machine, Novità, Recommended and never awaits discovery',

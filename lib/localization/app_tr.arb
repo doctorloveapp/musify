@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 dk",
   "newDiscoveries": "Yeni keşifler",
   "newDiscoveriesHint": "Müzik zevkine uygun yeni çıkanlar, bulunduğunda burada gösterilir.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Yeni çıkanları keşfetmek için internete bağlan.",
   "startupFailed": "Musify başlatılamadı. Kayıtlı veriler korundu. Tekrar deneyin.",
   "startupRetry": "Tekrar dene",

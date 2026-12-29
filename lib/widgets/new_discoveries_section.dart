@@ -56,7 +56,7 @@ class _NewDiscoveriesSectionState extends State<NewDiscoveriesSection> {
                   key: const ValueKey('new_discoveries_play'),
                   tooltip: context.l10n!.play,
                   onPressed: () async {
-                    final songs = List<Map>.of(_controller.items);
+                    final songs = _controller.songsForPlayback();
                     if (songs.isEmpty) return;
                     await audioHandler.playPlaylistSong(
                       playlist: {
@@ -79,6 +79,9 @@ class _NewDiscoveriesSectionState extends State<NewDiscoveriesSection> {
             child: Text(
               _controller.offline.value
                   ? context.l10n!.newDiscoveriesOffline
+                  : _controller.status == 'checkingLibrary' ||
+                        _controller.status == 'incompleteLibrary'
+                  ? context.l10n!.newDiscoveriesCheckingLibrary
                   : context.l10n!.newDiscoveriesHint,
               style: Theme.of(context).textTheme.bodySmall,
             ),

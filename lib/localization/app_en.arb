@@ -377,6 +377,7 @@
   "collectionUnderMinute": "<1 min",
   "newDiscoveries": "New discoveries",
   "newDiscoveriesHint": "Recent releases selected for your listening tastes, when available.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Go online to discover recent releases.",
   "@collectionMinutes": {
     "placeholders": {

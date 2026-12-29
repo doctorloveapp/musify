@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 Min.",
   "newDiscoveries": "Neu entdecken",
   "newDiscoveriesHint": "Neue Veröffentlichungen passend zu deinem Musikgeschmack, sobald verfügbar.",
+  "newDiscoveriesCheckingLibrary": "Neue Musik ist nach der Prüfung deiner Playlists verfügbar.",
   "newDiscoveriesOffline": "Gehe online, um neue Veröffentlichungen zu entdecken.",
   "startupFailed": "Musify konnte nicht starten. Gespeicherte Daten wurden beibehalten. Bitte erneut versuchen.",
   "startupRetry": "Erneut versuchen",

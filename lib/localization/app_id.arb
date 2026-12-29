@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 mnt",
   "newDiscoveries": "Penemuan baru",
   "newDiscoveriesHint": "Rilisan terbaru sesuai selera musikmu, bila tersedia.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Hubungkan ke internet untuk menemukan rilisan baru.",
   "startupFailed": "Musify tidak dapat dimulai. Data tersimpan tetap terjaga. Coba lagi.",
   "startupRetry": "Coba lagi",

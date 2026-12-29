@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 min",
   "newDiscoveries": "Nya upptäckter",
   "newDiscoveriesHint": "Nya utgåvor efter din musiksmak, när de finns tillgängliga.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Anslut till nätet för att upptäcka nya utgåvor.",
   "startupFailed": "Musify kunde inte starta. Sparade data har bevarats. Försök igen.",
   "startupRetry": "Försök igen",

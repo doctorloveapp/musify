@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 min",
   "newDiscoveries": "Uued avastused",
   "newDiscoveriesHint": "Värsked väljaanded sinu muusikamaitse järgi, kui saadaval.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Uute väljaannete avastamiseks mine võrku.",
   "startupFailed": "Musify käivitamine ebaõnnestus. Salvestatud andmed on alles. Proovi uuesti.",
   "startupRetry": "Proovi uuesti",

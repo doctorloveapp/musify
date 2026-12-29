@@ -309,6 +309,7 @@
   "collectionUnderMinute": "<1 хв",
   "newDiscoveries": "Нові відкриття",
   "newDiscoveriesHint": "Свіжі релізи за вашим смаком, коли доступні.",
+  "newDiscoveriesCheckingLibrary": "New discoveries will appear once your playlists are checked.",
   "newDiscoveriesOffline": "Підключіться до мережі, щоб знайти нові релізи.",
   "startupFailed": "Не вдалося запустити Musify. Збережені дані залишилися цілими. Спробуйте ще раз.",
   "startupRetry": "Спробувати ще",
