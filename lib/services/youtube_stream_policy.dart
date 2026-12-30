@@ -72,9 +72,64 @@ class YouTubeStreamPolicy {
     void markStage(String value) => stage = value;
     // Only the active playback request can spend the shared recovery budget.
     // Fetch fresh metadata with the same client, never replay a rejected URL.
-    Future<StreamManifest> primary(YoutubeApiClient client) async {
+    StreamValidationRefused? deferred;
+    Future<StreamManifest> primary(
+      YoutubeApiClient client, {
+      StreamValidationRefused? pending,
+    }) async {
       final label = _clientLabel(client);
-      for (var retries = 0; ; retries++) {
+      var retries = 0;
+      while (true) {
+        if (pending case final StreamValidationRefused refusal) {
+          final delay = streamRetryDelay * (retries + 1);
+          String? reason;
+          if (retries >= 2) {
+            reason = 'exhausted';
+          } else if (current?.call() == false) {
+            reason = 'cancelled';
+          } else if (hasPlayback?.call() != true) {
+            if (retries == 0) deferred = refusal;
+            reason = 'no_active_playback';
+          } else if (timeout - watch.elapsed <= delay) {
+            reason = 'deadline';
+          } else if (retries == 0 && reserveRecovery?.call() != true) {
+            reason = 'budget_used';
+          }
+          if (reason != null) {
+            _log?.audioEvent(
+              'manifest.validation_skipped',
+              id: songId,
+              client: label,
+              reason: reason,
+              attempt: retries,
+              elapsed: watch.elapsed,
+            );
+            throw refusal;
+          }
+          await Future<void>.delayed(delay);
+          if (hasPlayback?.call() != true ||
+              current?.call() == false ||
+              watch.elapsed >= timeout) {
+            _log?.audioEvent(
+              'manifest.validation_skipped',
+              id: songId,
+              client: label,
+              reason: watch.elapsed >= timeout ? 'deadline' : 'cancelled',
+              elapsed: watch.elapsed,
+            );
+            throw refusal;
+          }
+          retries++;
+          _log?.audioEvent(
+            'manifest.validation_retry',
+            id: songId,
+            client: label,
+            error: refusal,
+            stage: 'validation_head',
+            attempt: retries,
+            elapsed: watch.elapsed,
+          );
+        }
         final remaining = timeout - watch.elapsed;
         if (remaining <= Duration.zero || current?.call() == false) {
           throw TimeoutException('Playback request expired');
@@ -100,27 +155,7 @@ class YouTubeStreamPolicy {
           }
           return result;
         } on StreamValidationRefused catch (error) {
-          final delay = streamRetryDelay * (retries + 1);
-          if (retries >= 2 ||
-              hasPlayback?.call() != true ||
-              current?.call() == false ||
-              timeout - watch.elapsed <= delay ||
-              (retries == 0 && reserveRecovery?.call() != true))
-            rethrow;
-          _log?.audioEvent(
-            'manifest.validation_retry',
-            id: songId,
-            client: label,
-            error: error,
-            stage: 'validation_head',
-            attempt: retries + 1,
-            elapsed: watch.elapsed,
-          );
-          await Future<void>.delayed(delay);
-          if (hasPlayback?.call() != true ||
-              current?.call() == false ||
-              watch.elapsed >= timeout)
-            rethrow;
+          pending = error;
         }
       }
     }
@@ -263,6 +298,31 @@ class YouTubeStreamPolicy {
             reason: reason,
           );
           rethrow;
+        }
+        // A foreground request may have joined during the secondary lookup.
+        // Resume the deferred primary budget only after the secondary finishes.
+        final refusal = deferred;
+        if (client == YoutubeApiClient.android &&
+            refusal != null &&
+            identical(lastError, refusal) &&
+            (error is StreamValidationRefused ||
+                (stage == 'validation_head' && error is ArgumentError)) &&
+            hasPlayback?.call() == true &&
+            current?.call() != false) {
+          _log?.audioEvent(
+            'manifest.preload_handoff',
+            id: songId,
+            client: 'VISIONOS',
+            elapsed: watch.elapsed,
+          );
+          final recovered = await primary(
+            YoutubeApiClient.visionOs,
+            pending: refusal,
+          );
+          if (recovered.audioOnly.isNotEmpty) {
+            return rememberHeaders(recovered, YoutubeApiClient.visionOs);
+          }
+          throw refusal;
         }
         rememberFailure(error, stack);
         if (error is TimeoutException) break;
