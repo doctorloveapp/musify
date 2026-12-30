@@ -13,7 +13,6 @@ import '../../reverse_engineering/youtube_http_client.dart';
 import '../video_id.dart';
 import '../youtube_api_client.dart';
 import 'stream_controller.dart';
-import 'stream_filter_policy.dart';
 import 'streams.dart';
 
 /// Builds the HTTP headers that must accompany any request to a stream URL
@@ -34,6 +33,11 @@ Map<String, String> clientRequestHeaders(YoutubeApiClient client) {
     if (userAgent != null) 'user-agent': userAgent,
     for (final entry in client.headers.entries) entry.key: '${entry.value}',
   };
+}
+
+/// A playable, identified video yielded an audio URL but its HEAD check failed.
+class StreamValidationRefused extends FatalFailureException {
+  StreamValidationRefused() : super('Stream validation HTTP 403', 403);
 }
 
 /// Queries related to media streams of YouTube videos.
@@ -153,6 +157,11 @@ class StreamClient {
           }
           if (status >= 500) {
             throw TransientFailureException('Stream validation HTTP $status');
+          }
+          if (status == 403 &&
+              verifiedFormatCount != null &&
+              streams.any((stream) => stream is AudioOnlyStreamInfo)) {
+            throw StreamValidationRefused();
           }
           if (status >= 400) {
             throw FatalFailureException(
@@ -331,7 +340,8 @@ class StreamClient {
         playabilityStatus: playerResponse.playabilityStatus,
       );
     }
-    if (playerResponse.root.getJson<Object>('videoDetails/videoId') ==
+    if (playerResponse.playabilityStatus == 'OK' &&
+        playerResponse.root.getJson<Object>('videoDetails/videoId') ==
             videoId.value &&
         playerResponse.root.getJson<Object>('videoDetails/isLive') != true &&
         playerResponse.root.getJson<Object>('videoDetails/isLiveContent') !=

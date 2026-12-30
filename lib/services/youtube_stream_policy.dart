@@ -64,21 +64,73 @@ class YouTubeStreamPolicy {
     required bool advancedEnabled,
     required Duration timeout,
     bool Function()? current,
+    bool Function()? hasPlayback,
+    bool Function()? reserveRecovery,
   }) async {
     final watch = Stopwatch()..start();
     var stage = 'manifest';
     void markStage(String value) => stage = value;
+    // Only the active playback request can spend the shared recovery budget.
+    // Fetch fresh metadata with the same client, never replay a rejected URL.
+    Future<StreamManifest> primary(YoutubeApiClient client) async {
+      final label = _clientLabel(client);
+      for (var retries = 0; ; retries++) {
+        final remaining = timeout - watch.elapsed;
+        if (remaining <= Duration.zero || current?.call() == false) {
+          throw TimeoutException('Playback request expired');
+        }
+        stage = 'manifest';
+        try {
+          const cap = Duration(seconds: 8);
+          final limit = advancedEnabled && remaining > cap ? cap : remaining;
+          final result = await _lookupManifest(
+            youtube,
+            songId,
+            client,
+            markStage,
+          ).timeout(limit);
+          if (retries > 0) {
+            _log?.audioEvent(
+              'manifest.validation_recovered',
+              id: songId,
+              client: label,
+              attempt: retries,
+              elapsed: watch.elapsed,
+            );
+          }
+          return result;
+        } on StreamValidationRefused catch (error) {
+          final delay = streamRetryDelay * (retries + 1);
+          if (retries >= 2 ||
+              hasPlayback?.call() != true ||
+              current?.call() == false ||
+              timeout - watch.elapsed <= delay ||
+              (retries == 0 && reserveRecovery?.call() != true))
+            rethrow;
+          _log?.audioEvent(
+            'manifest.validation_retry',
+            id: songId,
+            client: label,
+            error: error,
+            stage: 'validation_head',
+            attempt: retries + 1,
+            elapsed: watch.elapsed,
+          );
+          await Future<void>.delayed(delay);
+          if (hasPlayback?.call() != true ||
+              current?.call() == false ||
+              watch.elapsed >= timeout)
+            rethrow;
+        }
+      }
+    }
+
     if (!advancedEnabled) {
       // The application owns the retry budget, including the watch page.
       final client = _clientLabel(customClients.first);
       _log?.audioEvent('manifest.client_try', id: songId, client: client);
       try {
-        final result = await _lookupManifest(
-          youtube,
-          songId,
-          customClients.first,
-          markStage,
-        ).timeout(timeout);
+        final result = await primary(customClients.first);
         _log?.audioEvent(
           'manifest.resolved',
           id: songId,
@@ -144,12 +196,14 @@ class YouTubeStreamPolicy {
       final label = _clientLabel(client);
       _log?.audioEvent('manifest.client_try', id: songId, client: label);
       try {
-        final manifest = await _lookupManifest(
-          youtube,
-          songId,
-          client,
-          markStage,
-        ).timeout(limit);
+        final manifest = client == YoutubeApiClient.visionOs
+            ? await primary(client)
+            : await _lookupManifest(
+                youtube,
+                songId,
+                client,
+                markStage,
+              ).timeout(limit);
         if (manifest.audioOnly.isNotEmpty) {
           _log?.audioEvent(
             'manifest.client_audio',
@@ -200,7 +254,9 @@ class YouTubeStreamPolicy {
             error is VideoUnplayableException ||
             (error is FatalFailureException &&
                 (error.statusCode == 401 ||
-                    (error.statusCode == 403 && stage != 'validation_head')))) {
+                    (error.statusCode == 403 &&
+                        stage != 'validation_head' &&
+                        error is! StreamValidationRefused)))) {
           _log?.audioEvent(
             'manifest.fallback_skipped',
             id: songId,

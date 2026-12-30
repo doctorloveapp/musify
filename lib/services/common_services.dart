@@ -118,6 +118,7 @@ Future<StreamManifest?> _fetchStreamManifest(
   required bool advancedEnabled,
   required bool Function() current,
   required bool Function() reserveRetry,
+  required bool Function() hasPlayback,
 }) async {
   if (useProxy.value) {
     return ProxyManager()
@@ -133,6 +134,8 @@ Future<StreamManifest?> _fetchStreamManifest(
       advancedEnabled: advancedEnabled,
       timeout: const Duration(seconds: 20),
       current: current,
+      hasPlayback: hasPlayback,
+      reserveRecovery: reserveRetry,
     ),
     reserveRetry: reserveRetry,
     onRetry: (error) => logger.audioEvent(
@@ -767,6 +770,7 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
         songId,
         current: () => current() && _stillActive(key),
         reserveRetry: current.reserveRetry,
+        hasPlayback: () => current.hasPlayback,
         advancedEnabled: advanced,
       );
       if (!current() || !_stillActive(key)) return null;

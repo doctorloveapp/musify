@@ -78,16 +78,19 @@ Future<StreamManifest> _resolve(
   List<Map<String, dynamic>> formats, {
   BaseJSChallengeSolver? solver,
   required List<Uri> headRequests,
+  int headStatus = 200,
+  bool identified = false,
 }) async {
   final transport = MockClient((request) async {
     if (request.method == 'HEAD') {
       headRequests.add(request.url);
-      return http.Response('', 200, request: request);
+      return http.Response('', headStatus, request: request);
     }
     if (request.method == 'POST') {
       return http.Response(
         jsonEncode({
           'playabilityStatus': {'status': 'OK'},
+          if (identified) 'videoDetails': {'videoId': 'abcdefghijk'},
           'streamingData': {'adaptiveFormats': formats},
         }),
         200,
@@ -119,6 +122,27 @@ Future<StreamManifest> _resolve(
 }
 
 void main() {
+  test('only identified playable audio qualifies for HEAD recovery', () async {
+    for (final identified in [true, false]) {
+      await expectLater(
+        _resolve(
+          [_format(140)],
+          headRequests: [],
+          headStatus: 403,
+          identified: identified,
+        ),
+        throwsA(
+          identified
+              ? isA<StreamValidationRefused>()
+              : isA<FatalFailureException>().having(
+                  (e) => e is StreamValidationRefused,
+                  'eligible',
+                  false,
+                ),
+        ),
+      );
+    }
+  });
   for (final failure in [
     http.Response('denied', 403),
     http.Response('error', 500),

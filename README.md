@@ -6,7 +6,7 @@
 **La tua musica, le tue playlist. Un solo player per Android.**
 
 <p align="center">
-  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.7"></a>
+  <a href="https://github.com/doctorloveapp/musify/releases"><img src="docs/badges/version.svg" alt="Versione 11.9.8"></a>
   <a href="https://github.com/doctorloveapp/musify"><img src="docs/badges/android.svg" alt="Android 7–16"></a>
   <a href="https://flutter.dev/"><img src="docs/badges/flutter.svg" alt="Flutter con FVM"></a>
   <a href="LICENSE"><img src="docs/badges/license.svg" alt="Licenza GPL-3.0"></a>
@@ -34,7 +34,7 @@ Questo repository è un **fork indipendente di [gokadzev/Musify](https://github.
   </tr>
 </table>
 
-**Versione del codice** `11.9.7+2034` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
+**Versione del codice** `11.9.8+2035` · **Package Android** `com.danilo.musify`. Le immagini illustrano l'interfaccia e possono differire in base al tema e alle preferenze. Le versioni pubblicate sono disponibili nella pagina [Release](https://github.com/doctorloveapp/musify/releases).
 
 ## Funzionalità
 
@@ -88,6 +88,7 @@ Il cambio di stile conserva posizione, coda, timer e testi attivi. Le fonti este
 - SponsorBlock sospende le richieste per i download quando è disattivato o l'app è in modalità offline.
 - Con **Salta brani non riproducibili** attivo, Musify salta i brani dichiarati indisponibili. Se la richiesta viene rifiutata (HTTP 401 o 403) o il servizio limita le richieste (429), la coda si ferma sul brano scelto. **Riprova** o **Play** avviano un nuovo tentativo sullo stesso brano. La coda si ferma anche dopo tre errori consecutivi temporanei o di causa incerta.
 - **Recupero dello streaming.** Se la pagina YouTube manca di alcuni metadati, Musify verifica lo stato e l’identità del video. In caso di guasto temporaneo durante il caricamento, precaricamento e lettore condividono un solo nuovo tentativo dopo 800 ms. Cambiare brano, mettere in pausa o fermare la riproduzione annulla il recupero in attesa. Se la riproduzione è già iniziata, Musify prova a riprendere dalla posizione raggiunta quando possibile.
+- **Verifica dello stream.** Se il catalogo conferma il brano e la verifica dell'indirizzo audio restituisce HTTP 403, Musify richiede fino a due nuovi indirizzi allo stesso client dopo 800 ms e 1,6 s, prima delle alternative disponibili. Il recupero riguarda solo il brano richiesto in riproduzione. Restano esclusi i rifiuti del catalogo, i limiti di servizio e i contenuti soggetti a restrizioni.
 - **Precaricamento.** Musify prepara gli indirizzi dei prossimi tre brani con al massimo due richieste in parallelo. La riproduzione riutilizza le richieste già in corso per lo stesso brano e le stesse impostazioni. Il buffer audio iniziale Android resta di 2,5 secondi, con 3 secondi per la ripresa dopo un’interruzione.
 - **Diagnostica.** Se il problema persiste, usa **Impostazioni → Altri → Copia log** prima di chiudere Musify. Le voci `[audio]` distinguono precaricamento, riproduzione e recupero e indicano la fase e i tempi della richiesta, il client tentato, lo stato di riproducibilità disponibile e la ragione per cui il fallback non si è attivato. Controlla il contenuto prima di condividerlo e ometti informazioni personali.
 - I filtri avanzati stream YouTube sono opzionali e disattivati di default. Danno priorità a visionOS e Android. iOS Producer viene valutato come ultima alternativa entro il tempo residuo, solo dopo due conferme di riproducibilità prive di un formato audio utilizzabile.
@@ -180,7 +181,7 @@ fvm flutter test
 Per una release ARM64 offuscata:
 
 ```console
-fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.7
+fvm flutter build apk --release --flavor github --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/11.9.8
 ```
 
 Output Flutter: `build/app/outputs/flutter-apk/app-github-release.apk`. Conservare privatamente i simboli per la diagnosi dei crash. Configurare la firma locale con il proprio keystore e `android/key.properties`, senza inserirli in Git. Per aggiornare un'installazione esistente deve essere riutilizzato il relativo certificato.

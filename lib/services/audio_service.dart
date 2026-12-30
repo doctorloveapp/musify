@@ -2902,7 +2902,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
         if (_isStaleTransition(transitionId)) return false;
       }
 
-      final demand = StreamDemand(() => !_isStaleTransition(transitionId));
+      final demand = StreamDemand(
+        () => !_isStaleTransition(transitionId),
+        playback: true,
+      );
       final playback = await _resolvePlaybackSource(songData, demand: demand);
 
       // Abort if a newer song was requested while we were fetching the stream URL.

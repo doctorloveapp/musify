@@ -31,6 +31,68 @@ void main() {
   setUp(() => youtube = YoutubeExplode());
   tearDown(() => youtube.close());
 
+  for (final failures in [1, 2, 3]) {
+    test(
+      'verified HEAD fails $failures times before recovery or Android',
+      () async {
+        final calls = <YoutubeApiClient>[];
+        final policy = YouTubeStreamPolicy(
+          lookup: (_, _, client) async {
+            calls.add(client);
+            if (calls.length <= failures) throw StreamValidationRefused();
+            return _manifest();
+          },
+        );
+        final demand = StreamDemand(() => true, playback: true);
+        final result = await policy.resolveManifest(
+          youtube,
+          'abcdefghijk',
+          advancedEnabled: true,
+          timeout: const Duration(seconds: 12),
+          current: demand.call,
+          hasPlayback: () => demand.hasPlayback,
+          reserveRecovery: demand.reserveRetry,
+        );
+        expect(result.audioOnly, isNotEmpty);
+        expect(calls, [
+          for (var i = 0; i <= failures && i < 3; i++)
+            YoutubeApiClient.visionOs,
+          if (failures == 3) YoutubeApiClient.android,
+        ]);
+        expect(demand.reserveRetry(), isFalse);
+      },
+    );
+  }
+
+  for (final mode in ['cancel', 'preload', 'short budget', 'generic denial']) {
+    test('no automatic retry for $mode', () async {
+      var active = true;
+      var count = 0;
+      final policy = YouTubeStreamPolicy(
+        lookup: (_, _, client) async {
+          count++;
+          if (mode == 'cancel') Timer.run(() => active = false);
+          if (mode == 'generic denial')
+            throw FatalFailureException('Denied', 403);
+          throw StreamValidationRefused();
+        },
+      );
+      await expectLater(
+        policy.resolveManifest(
+          youtube,
+          'abcdefghijk',
+          advancedEnabled: false,
+          timeout: Duration(milliseconds: mode == 'short budget' ? 100 : 4000),
+          current: () => active,
+          hasPlayback: () => mode != 'preload',
+          reserveRecovery: () => true,
+        ),
+        throwsA(isA<FatalFailureException>()),
+      );
+      expect(count, 1);
+    });
+  }
+
   test(
     '403 then unknown preserves refusal and does not retry or use Producer',
     () async {

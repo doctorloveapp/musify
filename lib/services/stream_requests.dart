@@ -12,9 +12,15 @@ const streamRetryDelay = Duration(milliseconds: 800);
 /// One recovery budget per load. A foreground listener may take over work
 /// started by a preload, even after the preload generation has changed.
 class StreamDemand {
-  StreamDemand(this._active, {bool allowRetry = true}) : _used = !allowRetry;
+  StreamDemand(this._active, {bool allowRetry = true, this.playback = false})
+    : _used = !allowRetry;
 
   final bool Function() _active;
+  final bool playback;
+
+  bool get hasPlayback =>
+      _active() &&
+      (playback || _listeners.any((listener) => listener.hasPlayback));
   bool _used;
   final _listeners = <StreamDemand>[];
 
