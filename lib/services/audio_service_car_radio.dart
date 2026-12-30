@@ -112,7 +112,7 @@ extension _AndroidAutoRadio on MusifyAudioHandler {
       }
       session = await prepareGenreRadio(
         genre,
-        _carRadioProvider ?? catalogRadioProvider,
+        _carRadioOverride ?? catalogRadioProvider,
         selection,
         onCatalogResult: (count) => found = count,
       );

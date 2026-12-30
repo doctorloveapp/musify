@@ -28,8 +28,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:musify/main.dart';
 import 'package:musify/models/proxy_model.dart';
+import 'package:musify/services/playback_diagnostics.dart';
+import 'package:musify/services/playback_error_recovery.dart';
 import 'package:musify/services/proxy_endpoint.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
@@ -292,6 +295,13 @@ class ProxyManager {
   /// Returns the currently active YoutubeExplode client. Never null.
   YoutubeExplode getClientSync() => _sharedYt ?? _defaultYt;
 
+  bool _isTerminalResponse(Object error) =>
+      error is VideoUnplayableException ||
+      const {
+        PlaybackFailure.refused,
+        PlaybackFailure.rateLimited,
+      }.contains(classifyStreamFailure(error));
+
   Future<StreamManifest?> _validateDirect(
     String songId,
     int timeoutSeconds, {
@@ -306,6 +316,7 @@ class ProxyManager {
       );
       return manifest;
     } catch (e) {
+      if (_isTerminalResponse(e)) rethrow;
       return null;
     }
   }
@@ -333,12 +344,9 @@ class ProxyManager {
       );
       _workingProxies.add(proxy);
       return manifest;
-    } catch (e, stackTrace) {
-      logger.log(
-        'ProxyManager: failed to validate proxy ${proxy.address}',
-        error: e,
-        stackTrace: stackTrace,
-      );
+    } catch (e) {
+      if (_isTerminalResponse(e)) rethrow;
+      logger.audioEvent('proxy.validation_failed', id: songId, error: e);
       _discardProxy(proxy, reason: 'validation failed', closeResources: false);
       return null;
     } finally {

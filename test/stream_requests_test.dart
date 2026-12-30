@@ -41,6 +41,39 @@ void main() {
     },
   );
 
+  test(
+    'foreground joins retired preload with one shared retry budget',
+    () async {
+      final urls = StreamRequests<String>();
+      final manifests = StreamRequests<String>();
+      final pending = Completer<void>();
+      var preloadActive = true;
+      final preload = urls.run(
+        key,
+        (owner) => manifests.run(key, (current) async {
+          await pending.future;
+          expect(current(), isTrue);
+          expect(current.reserveRetry(), isTrue);
+          expect(current.reserveRetry(), isFalse);
+          return 'valid';
+        }, demand: owner),
+        demand: StreamDemand(() => preloadActive),
+      );
+      await Future<void>.delayed(Duration.zero);
+      preloadActive = false;
+      final playback = StreamDemand(() => true);
+      final joined = urls.run(
+        key,
+        (_) async => fail('duplicate lookup'),
+        demand: playback,
+      );
+      pending.complete();
+      expect(await joined, 'valid');
+      expect(await preload, 'valid');
+      expect(playback.reserveRetry(), isFalse);
+    },
+  );
+
   test('different stream settings never share pending results', () async {
     final requests = StreamRequests<String>();
     final result = await Future.wait([
@@ -103,6 +136,13 @@ void main() {
         throwsA(same(error)),
       );
     }
+  });
+
+  test('a number embedded in a URL is not an HTTP status', () {
+    expect(
+      streamHttpStatus(Exception('failed https://example.test/403?q=429')),
+      isNull,
+    );
   });
 
   test('retired request cannot retry after backoff', () async {

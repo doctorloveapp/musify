@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:http_parser/http_parser.dart';
 import 'package:musify/services/data_manager.dart';
 import 'package:musify/services/stream_url_cache.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
@@ -31,7 +30,7 @@ AudioOnlyStreamInfo _stream(String url) => AudioOnlyStreamInfo(
   'aac',
   'medium',
   [],
-  MediaType('audio', 'mp4'),
+  http.MediaType('audio', 'mp4'),
   null,
 );
 
@@ -72,6 +71,38 @@ void main() {
   tearDownAll(() async {
     await Hive.close();
     await root.delete(recursive: true);
+  });
+
+  test('discard only the rejected standard or advanced URL', () async {
+    final rejected = urlIn(500);
+    final fresh = urlIn(600);
+    for (final value in [
+      rejected,
+      {'url': rejected},
+    ]) {
+      await put('song', value);
+      await reader().discardRejected('song', rejected);
+      expect(box.containsKey('song'), isFalse);
+      expect(box.containsKey('song_date'), isFalse);
+      await put('song', fresh);
+      await reader().discardRejected('song', rejected);
+      expect(box.get('song'), fresh);
+    }
+  });
+
+  test('cache validation respects HTTP 429 on both paths', () async {
+    final uri = Uri.parse(urlIn(500));
+    final client = MockClient(
+      (request) async => http.Response('', 429, request: request),
+    );
+    await expectLater(
+      YouTubeStreamPolicy().validateCachedUri(uri, client: client),
+      throwsA(isA<RequestLimitExceededException>()),
+    );
+    await expectLater(
+      validateStandardStreamUri(uri, clientFactory: () => client),
+      throwsA(isA<RequestLimitExceededException>()),
+    );
   });
 
   test(

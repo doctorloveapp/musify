@@ -59,7 +59,8 @@ class WatchPage extends YoutubePage<WatchPageInitialData> {
     if (id != null && id != videoId.value) {
       throw TransientFailureException('Watch page video ID mismatch.');
     }
-    if (response == null || response.playabilityStatus.isEmpty ||
+    if (response == null ||
+        response.playabilityStatus.isEmpty ||
         (response.isVideoPlayable && id == null)) {
       throw TransientFailureException('Incomplete watch page player response.');
     }
@@ -147,7 +148,8 @@ class WatchPage extends YoutubePage<WatchPageInitialData> {
         super(parser.parse(raw), (root) => WatchPageInitialData(root));
 
   ///
-  static Future<WatchPage> get(YoutubeHttpClient httpClient, String videoId) {
+  static Future<WatchPage> get(YoutubeHttpClient httpClient, String videoId,
+      {int retryBudget = 5}) {
     final url = Uri.parse(
       'https://www.youtube.com/watch?v=$videoId&bpctr=9999999999&has_verified=1&hl=en',
     );
@@ -183,7 +185,7 @@ class WatchPage extends YoutubePage<WatchPageInitialData> {
         throw VideoUnavailableException.unavailable(VideoId(videoId));
       }
       return result;
-    });
+    }, retryBudget: retryBudget);
   }
 }
 

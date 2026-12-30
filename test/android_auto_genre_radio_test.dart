@@ -13,6 +13,7 @@ import 'package:musify/services/catalog_radio_service.dart';
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/stream_requests.dart';
 
 import 'helpers/catalog_radio_fake.dart';
 import 'helpers/radio_player.dart';
@@ -80,7 +81,10 @@ class _CarHandler extends MusifyAudioHandler {
   Object? failure;
 
   @override
-  Future<String?> resolveOnlineUrl(Map song) async {
+  Future<String?> resolveOnlineUrl(
+    Map song, {
+    required StreamDemand demand,
+  }) async {
     final id = song['ytid'] as String;
     requested.add(id);
     if (failure case final error?) throw error;

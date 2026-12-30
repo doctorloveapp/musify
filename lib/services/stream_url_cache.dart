@@ -28,7 +28,12 @@ Future<bool> validateStandardStreamUri(
   final client = (clientFactory ?? http.Client.new)();
   try {
     final response = await client.head(uri).timeout(timeout);
+    if (response.statusCode == 429) {
+      throw RequestLimitExceededException('Cached stream validation HTTP 429');
+    }
     return response.statusCode >= 200 && response.statusCode < 300;
+  } on RequestLimitExceededException {
+    rethrow;
   } catch (_) {
     return false;
   } finally {
@@ -49,6 +54,19 @@ class StreamUrlCache {
   final String? Function(dynamic) restoreAdvanced;
   final Future<bool> Function(Uri) validateAdvanced, validateStandard;
   final DateTime Function() now;
+
+  /// A delayed player error must not evict a newer URL for the same song.
+  Future<void> discardRejected(String key, String url) async {
+    final entry = await readCacheEntrySnapshot(
+      key,
+      maxAge: const Duration(hours: 3),
+    );
+    if (entry == null) return;
+    final value = entry.value;
+    if ((value is Map ? value['url'] : value) == url) {
+      await discardCacheEntryIfUnchanged(entry);
+    }
+  }
 
   Future<String?> read(
     String key, {

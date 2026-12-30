@@ -44,18 +44,19 @@ dynamic radioAt(dynamic value, List<String> path) {
 
 class YouTubeCatalogRadio implements CatalogRadioProvider {
   YouTubeCatalogRadio({
-    this._browse,
+    DiscoveryBrowse? browse,
     Future<Map<String, dynamic>?> Function(String)? profile,
     Future<Map<String, dynamic>?> Function(String)? artistPage,
     Future<List<Map<String, dynamic>>> Function(String)? artists,
     RadioMusicCatalog? relatedCatalog,
-  }) : _profile = profile ?? _catalogArtistProfile,
+  }) : _browseOverride = browse,
+       _profile = profile ?? _catalogArtistProfile,
        _artistPage =
            artistPage ??
            ((name) => getArtistProfile(name, preferredName: name)),
        _artists = artists ?? searchVerifiedArtists,
        _related = relatedCatalog ?? RadioMusicCatalog();
-  final DiscoveryBrowse? _browse;
+  final DiscoveryBrowse? _browseOverride;
   final Future<Map<String, dynamic>?> Function(String) _profile;
   final Future<Map<String, dynamic>?> Function(String) _artistPage;
   final Future<List<Map<String, dynamic>>> Function(String) _artists;
@@ -159,11 +160,12 @@ class YouTubeCatalogRadio implements CatalogRadioProvider {
         .where((s) => s.genre == genre)
         .toList();
     if (!request.active) return [];
-    final transport = request.carSearch && _browse == null
+    final transport = request.carSearch && _browseOverride == null
         ? YoutubeMusicExplode()
         : null;
     final browse =
-        _browse ?? (transport ?? ytMusicClient).music.browseRadioDiscovery;
+        _browseOverride ??
+        (transport ?? ytMusicClient).music.browseRadioDiscovery;
     try {
       final groups = await Future.wait([
         for (final source in sources) _readSource(source, request, browse),

@@ -63,9 +63,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
   MusifyAudioHandler({
     AudioPlayer? player,
     this.autoplayLoader,
-    this._carRadioProvider,
+    CatalogRadioProvider? carRadioProvider,
     MethodChannel? carRadioChannel,
-  }) : _carChannel =
+  }) : _carRadioOverride = carRadioProvider,
+       _carChannel =
            carRadioChannel ??
            (Platform.isAndroid
                ? const MethodChannel('com.danilo.musify/car_radio')
@@ -131,7 +132,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   int _catalogLaunchGeneration = -1;
   Future<void>? _genreRefill;
   void Function()? _onGenreEnd;
-  final CatalogRadioProvider? _carRadioProvider;
+  final CatalogRadioProvider? _carRadioOverride;
   final MethodChannel? _carChannel;
   RadioRequest? _carSearch;
   RadioGenre? _carSearchingGenre;
@@ -988,6 +989,13 @@ class MusifyAudioHandler extends BaseAudioHandler {
     final song = _queueList[_currentQueueIndex];
     final id = song['ytid']?.toString();
     final source = audioPlayer.sequenceState.currentSource;
+    if (id != null &&
+        !isDeviceLocalSong(song) &&
+        source is UriAudioSource &&
+        source.uri.scheme == 'https' &&
+        classifyStreamFailure(error) == PlaybackFailure.refused) {
+      await discardRejectedStreamUrl(id, source.uri.toString());
+    }
     if (_retriedRuntimeAttempt == attempt ||
         !isTemporaryStreamError(error) ||
         offlineMode.value ||
@@ -1015,7 +1023,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
       if (!active()) return;
       await invalidateSongStreamCache(id);
       if (!active()) return;
-      final url = await resolveOnlineUrl(song);
+      final url = await resolveOnlineUrl(
+        song,
+        demand: StreamDemand(active, allowRetry: false),
+      );
       if (!active()) return;
       if (url != null) {
         final next = await buildAudioSource(song, url, false);
@@ -1105,11 +1116,11 @@ class MusifyAudioHandler extends BaseAudioHandler {
         attempt: attempt,
         failure: failure,
         onHold: () {
-          decision(
-            failure == PlaybackFailure.rateLimited
-                ? 'queue.rate_limit'
-                : 'queue.hold',
-          );
+          decision(switch (failure) {
+            PlaybackFailure.rateLimited => 'queue.rate_limit',
+            PlaybackFailure.refused => 'queue.refused',
+            _ => 'queue.hold',
+          });
           _preloadGeneration++;
           _heldPlayback = (attempt: attempt, entryId: entryId);
           _playbackHolds.add(attempt);
@@ -1778,7 +1789,12 @@ class MusifyAudioHandler extends BaseAudioHandler {
     try {
       // Hold the slot for the actual lookup. Playback joins it without waiting
       // for a free preload slot, even after the former 8-second cutoff.
-      final url = await resolveOnlineUrl(song);
+      final url = await resolveOnlineUrl(
+        song,
+        demand: StreamDemand(
+          () => generation == _preloadGeneration && !offlineMode.value,
+        ),
+      );
       if (generation == _preloadGeneration && url != null && url.isNotEmpty) {
         _preloadedYtIds.add(id);
       }
@@ -2712,6 +2728,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> pause() async {
+    _preloadGeneration++;
     _cancelCarRadio();
     _pendingRadioLaunch?.cancel();
     if (_stagedRadio case final request?) {
@@ -2857,6 +2874,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
   }
 
   int _beginDirectLoad() {
+    _preloadGeneration++;
     _heldPlayback = null;
     _recoverRuntimeErrors = false;
     _currentLoadingIndex = -1;
@@ -2884,7 +2902,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
         if (_isStaleTransition(transitionId)) return false;
       }
 
-      final playback = await _resolvePlaybackSource(songData);
+      final demand = StreamDemand(() => !_isStaleTransition(transitionId));
+      final playback = await _resolvePlaybackSource(songData, demand: demand);
 
       // Abort if a newer song was requested while we were fetching the stream URL.
       // This is the primary guard against the race condition where a slow streaming
@@ -2932,6 +2951,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
         audioSource,
         playback.songUrl,
         playback.isOffline,
+        demand: demand,
         mediaId: mediaId,
         transitionId: transitionId,
       );
@@ -2953,7 +2973,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
     }
   }
 
-  Future<_PlaybackSource?> _resolvePlaybackSource(Map songData) async {
+  Future<_PlaybackSource?> _resolvePlaybackSource(
+    Map songData, {
+    required StreamDemand demand,
+  }) async {
     if (isDeviceLocalSong(songData)) {
       final identity = songIdentity(songData);
       final canonical = localAudioService.localSongs.value.where(
@@ -2981,7 +3004,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
       return null;
     }
 
-    final songUrl = await _getPlaybackUrl(songData, isOffline);
+    if (!demand()) return null;
+    final songUrl = isOffline
+        ? await _getOfflineSongUrl(songData)
+        : await resolveOnlineUrl(songData, demand: demand);
 
     if (songUrl == null || songUrl.isEmpty) {
       if (!isOffline) {
@@ -3007,10 +3033,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
         'Offline file missing for ${songData['ytid']}, switching to online',
       );
 
-      final onlineUrl = await fetchSongStreamUrl(
-        songData['ytid'],
-        songData['isLive'] ?? false,
-      );
+      if (!demand()) return null;
+      final onlineUrl = await resolveOnlineUrl(songData, demand: demand);
 
       if (onlineUrl == null || onlineUrl.isEmpty) {
         logger.log('Failed to get song URL for ${songData['ytid']}');
@@ -3023,17 +3047,9 @@ class MusifyAudioHandler extends BaseAudioHandler {
     return _PlaybackSource(songUrl: songUrl, isOffline: isOffline);
   }
 
-  Future<String?> _getPlaybackUrl(Map song, bool isOffline) async {
-    if (isOffline) {
-      return _getOfflineSongUrl(song);
-    }
-
-    return resolveOnlineUrl(song);
-  }
-
   @protected
-  Future<String?> resolveOnlineUrl(Map song) =>
-      fetchSongStreamUrl(song['ytid'], song['isLive'] ?? false);
+  Future<String?> resolveOnlineUrl(Map song, {required StreamDemand demand}) =>
+      fetchSongStreamUrl(song['ytid'], song['isLive'] ?? false, demand: demand);
 
   Future<String?> _getOfflineSongUrl(Map song) async {
     final audioPath = song['audioPath']?.toString();
@@ -3073,9 +3089,10 @@ class MusifyAudioHandler extends BaseAudioHandler {
     String songUrl,
     bool isOffline, {
     String? mediaId,
-    bool allowOnlineRetry = true,
+    required StreamDemand demand,
     int? transitionId,
   }) async {
+    final watch = Stopwatch()..start();
     try {
       // Final staleness check before we touch the audio player.
       // If another song was requested between the URL fetch and here, abort.
@@ -3104,6 +3121,14 @@ class MusifyAudioHandler extends BaseAudioHandler {
       }
 
       _playLoadedSong(song, wasPlaying: wasPlayingBeforeSwap);
+      if (!isOffline)
+        logger.audioEvent(
+          'source.ready',
+          id: song['ytid'],
+          attempt: transitionId,
+          stage: 'player_load',
+          elapsed: watch.elapsed,
+        );
       return true;
     } catch (e) {
       logger.audioEvent(
@@ -3111,6 +3136,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
         id: song['ytid'],
         attempt: transitionId,
         error: e,
+        stage: 'player_load',
+        elapsed: watch.elapsed,
       );
       if (e is PlayerInterruptedException || _isStaleTransition(transitionId)) {
         return false;
@@ -3131,14 +3158,19 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
         return _attemptOfflineFallback(
           song,
+          demand: demand,
           mediaId: mediaId,
           transitionId: transitionId,
         );
       }
 
-      if (allowOnlineRetry &&
-          !(e is PlayerException && e.code == 429) &&
-          !RegExp(r'\b429\b').hasMatch(e.toString())) {
+      if (classifyStreamFailure(e) == PlaybackFailure.refused) {
+        await discardRejectedStreamUrl(song['ytid'].toString(), songUrl);
+        rethrow;
+      }
+      if (isTemporaryStreamError(e) &&
+          song['isLive'] != true &&
+          demand.reserveRetry()) {
         if (offlineMode.value) {
           _lastError = e.toString();
           return false;
@@ -3146,11 +3178,14 @@ class MusifyAudioHandler extends BaseAudioHandler {
         final songId = song['ytid']?.toString();
         if (songId != null && songId.isNotEmpty) {
           logger.audioEvent('source.retry', id: songId, attempt: transitionId);
+          await Future<void>.delayed(streamRetryDelay);
+          if (!demand() || offlineMode.value) return false;
           await invalidateSongStreamCache(songId);
           if (_isStaleTransition(transitionId) || offlineMode.value)
             return false;
 
-          final refreshedUrl = await resolveOnlineUrl(song);
+          final refreshedUrl = await resolveOnlineUrl(song, demand: demand);
+          if (!demand() || offlineMode.value) return false;
 
           if (refreshedUrl != null && refreshedUrl.isNotEmpty) {
             final refreshedSource = await buildAudioSource(
@@ -3166,13 +3201,14 @@ class MusifyAudioHandler extends BaseAudioHandler {
                 refreshedUrl,
                 false,
                 mediaId: mediaId,
-                allowOnlineRetry: false,
+                demand: demand,
                 transitionId: transitionId,
               );
               logger.audioEvent(
                 recovered ? 'source.recovered' : 'source.retry_failed',
                 id: songId,
                 attempt: transitionId,
+                elapsed: watch.elapsed,
               );
               return recovered;
             }
@@ -3208,6 +3244,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
 
   Future<bool> _attemptOfflineFallback(
     Map song, {
+    required StreamDemand demand,
     String? mediaId,
     int? transitionId,
   }) async {
@@ -3215,10 +3252,8 @@ class MusifyAudioHandler extends BaseAudioHandler {
     // Do not attempt any network calls when offline mode is enabled.
     if (offlineMode.value) return false;
 
-    final onlineUrl = await fetchSongStreamUrl(
-      song['ytid'],
-      song['isLive'] ?? false,
-    );
+    final onlineUrl = await resolveOnlineUrl(song, demand: demand);
+    if (!demand() || offlineMode.value) return false;
     if (onlineUrl != null && onlineUrl.isNotEmpty) {
       final onlineSource = await buildAudioSource(song, onlineUrl, false);
       if (onlineSource != null) {
@@ -3227,6 +3262,7 @@ class MusifyAudioHandler extends BaseAudioHandler {
           onlineSource,
           onlineUrl,
           false,
+          demand: demand,
           mediaId: mediaId,
           transitionId: transitionId,
         );

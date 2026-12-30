@@ -1,4 +1,4 @@
-enum PlaybackFailure { track, temporary, rateLimited }
+enum PlaybackFailure { track, temporary, unknown, refused, rateLimited }
 
 /// Serializes recovery from a failed queue entry. The same load can report an
 /// error through both the platform stream and a failed Future; handle it once.
@@ -47,6 +47,7 @@ class PlaybackErrorRecovery {
     if (failure == PlaybackFailure.track) {
       _temporaryFailures = 0;
     } else if (failure == PlaybackFailure.rateLimited ||
+        failure == PlaybackFailure.refused ||
         ++_temporaryFailures >= 3) {
       onHold?.call();
       return;

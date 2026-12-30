@@ -117,6 +117,7 @@ Future<StreamManifest?> _fetchStreamManifest(
   String songId, {
   required bool advancedEnabled,
   required bool Function() current,
+  required bool Function() reserveRetry,
 }) async {
   if (useProxy.value) {
     return ProxyManager()
@@ -124,23 +125,36 @@ Future<StreamManifest?> _fetchStreamManifest(
         .timeout(_manifestTimeout);
   }
 
+  final watch = Stopwatch()..start();
   return recoverStreamLookup<StreamManifest>(
     first: () => youtubeStreamPolicy.resolveManifest(
       ytClient,
       songId,
       advancedEnabled: advancedEnabled,
       timeout: const Duration(seconds: 20),
+      current: current,
     ),
-    onRetry: (error) =>
-        logger.audioEvent('manifest.retry', id: songId, error: error),
+    reserveRetry: reserveRetry,
+    onRetry: (error) => logger.audioEvent(
+      'manifest.retry',
+      id: songId,
+      error: error,
+      elapsed: watch.elapsed,
+    ),
     retry: (client) async {
       final result = await youtubeStreamPolicy.resolveManifest(
         client,
         songId,
         advancedEnabled: advancedEnabled,
         timeout: const Duration(seconds: 8),
+        current: current,
       );
-      if (current()) logger.audioEvent('manifest.recovered', id: songId);
+      if (current())
+        logger.audioEvent(
+          'manifest.recovered',
+          id: songId,
+          elapsed: watch.elapsed,
+        );
       return result;
     },
     current: () => current() && !offlineMode.value && !useProxy.value,
@@ -681,6 +695,27 @@ void _cacheSelectedAudioStream(
   );
 }
 
+/// Forget only the rejected URL. User-initiated retry can then resolve afresh.
+Future<void> discardRejectedStreamUrl(String id, String url) async {
+  try {
+    await Future.wait([
+      for (final advanced in [false, true])
+        () async {
+          final key = _selectedAudioStreamKey(id, advancedEnabled: advanced);
+          if (_selectedAudioStreams[key]?.stream.url.toString() == url) {
+            _selectedAudioStreams.remove(key);
+          }
+          await _streamUrlCache.discardRejected(
+            _streamUrlCacheKey(id, advancedEnabled: advanced),
+            url,
+          );
+        }(),
+    ]);
+  } catch (error) {
+    logger.audioEvent('cache.discard_failed', id: id, error: error);
+  }
+}
+
 /// Drops both cached forms of a song's stream, so the next request resolves
 /// it again. Used when a cached URL turns out to be dead.
 Future<void> invalidateSongStreamCache(String songId) async {
@@ -706,6 +741,7 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
   String? songId, {
   bool? advancedEnabled,
   bool propagateStreamFailures = false,
+  StreamDemand? demand,
 }) async {
   final advanced = advancedEnabled ?? advancedYouTubeStreamFilters.value;
   try {
@@ -730,30 +766,39 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
       final manifest = await _fetchStreamManifest(
         songId,
         current: () => current() && _stillActive(key),
+        reserveRetry: current.reserveRetry,
         advancedEnabled: advanced,
       );
+      if (!current() || !_stillActive(key)) return null;
       final audioStream = manifest?.audioOnly;
       if (audioStream == null || audioStream.isEmpty) {
-        logger.log('fetchBestAudioStream: no audio streams for $songId');
-        return null;
+        logger.audioEvent('format.empty', id: songId, stage: 'audio_selection');
+        throw StateError('No audio formats returned');
       }
 
       final selectedStream = selectAudioOnlyStreamForQuality(audioStream);
       if (selectedStream == null) {
-        logger.log(
-          'fetchBestAudioStream: no compatible audio streams for $songId',
+        logger.audioEvent(
+          'format.incompatible',
+          id: songId,
+          stage: 'audio_selection',
         );
-        return null;
+        throw StateError('No compatible audio format');
       }
 
       if (!current() || !_stillActive(key)) return null;
+      logger.audioEvent(
+        'format.selected',
+        id: songId,
+        stage: 'audio_selection',
+      );
       _cacheSelectedAudioStream(
         songId,
         selectedStream,
         advancedEnabled: advanced,
       );
       return selectedStream;
-    });
+    }, demand: demand);
   } catch (e) {
     if (propagateStreamFailures) rethrow;
     logger.audioEvent('manifest.failed', id: songId, error: e);
@@ -762,7 +807,11 @@ Future<AudioOnlyStreamInfo?> fetchBestAudioStream(
 }
 
 /// Resolves a playable stream URL for a song (cached when possible).
-Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
+Future<String?> fetchSongStreamUrl(
+  String songId,
+  bool isLive, {
+  StreamDemand? demand,
+}) async {
   try {
     if (songId.isEmpty) {
       logger.log('fetchSongStreamUrl: songId is empty');
@@ -798,6 +847,7 @@ Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
         songId,
         advancedEnabled: advanced,
         propagateStreamFailures: true,
+        demand: current,
       );
       if (!current() || !_stillActive(key)) return null;
       if (selectedStream == null) {
@@ -814,7 +864,7 @@ Future<String?> fetchSongStreamUrl(String songId, bool isLive) async {
       await addOrUpdateData<dynamic>('cache', cacheKey, cacheValue);
 
       return url;
-    });
+    }, demand: demand);
   } catch (e) {
     logger.audioEvent('stream.failed', id: songId, error: e);
     if (classifyStreamFailure(e) != PlaybackFailure.track) rethrow;

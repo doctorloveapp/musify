@@ -51,7 +51,10 @@ extension _RadioOpening on MusifyAudioHandler {
           // Resolve the candidate while the current source and queue play on.
           final source = await request.run(() async {
             try {
-              final stream = await _resolvePlaybackSource(target);
+              final stream = await _resolvePlaybackSource(
+                target,
+                demand: StreamDemand(current),
+              );
               if (stream == null || !current()) return null;
               return await buildAudioSource(
                 target,

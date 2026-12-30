@@ -14,15 +14,17 @@ import 'package:musify/services/common_services.dart' show userRecentlyPlayed;
 import 'package:musify/services/io_service.dart';
 import 'package:musify/services/local_audio_service.dart';
 import 'package:musify/services/settings_manager.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:rxdart/rxdart.dart';
 
 /// Keeps just_audio's real source/sequence metadata while replacing only the
 /// native transport. play() stays pending until pause(), just like the device.
 class _SimulatedAudioPlayer extends AudioPlayer {
+  _SimulatedAudioPlayer() : super(handleAudioSessionActivation: false);
+
   Duration? resumedAt;
   @override
   Duration get position => const Duration(seconds: 37);
-  _SimulatedAudioPlayer() : super(handleAudioSessionActivation: false);
 
   final errors = StreamController<PlayerException>.broadcast();
   final states = BehaviorSubject<PlayerState>.seeded(
@@ -57,7 +59,7 @@ class _SimulatedAudioPlayer extends AudioPlayer {
     resumedAt = initialPosition;
     final uri = (source as UriAudioSource).uri.toString();
     attemptedUris.add(uri);
-    if (uri.endsWith('/403') || uri.endsWith('/401')) {
+    if (uri.endsWith('/403') || uri.endsWith('/401') || uri.endsWith('/503')) {
       final error = PlayerException(
         int.parse(uri.split('/').last),
         'Restricted',
@@ -119,7 +121,10 @@ class _TestHandler extends MusifyAudioHandler {
   final pending = <String, Completer<String?>>{};
 
   @override
-  Future<String?> resolveOnlineUrl(Map song) async {
+  Future<String?> resolveOnlineUrl(
+    Map song, {
+    required StreamDemand demand,
+  }) async {
     final id = song['ytid'] as String;
     requests.add(id);
     if (failures.containsKey(id)) throw failures[id]!;
@@ -463,6 +468,71 @@ void main() {
       expect(h.requests, ['a', 'b', 'c', 'new']);
     },
   );
+
+  for (final cancel in ['pause', 'stop', 'replace', 'none']) {
+    test('initial 503 respects $cancel during recovery', () async {
+      offlineMode.value = false;
+      final h = handler as _TestHandler;
+      final initial = h.pending['first'] = Completer<String?>();
+      final loading = h.addPlaylistToQueue([_online('first')], replace: true);
+      initial.complete('https://example.test/503');
+      for (var i = 0; i < 50 && player.attemptedUris.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(player.attemptedUris.single, endsWith('/503'));
+      h.pending.clear();
+      switch (cancel) {
+        case 'pause':
+          await h.pause();
+        case 'stop':
+          await h.stop();
+        case 'replace':
+          await h.addPlaylistToQueue([_song('new')], replace: true);
+      }
+      await loading;
+      expect(h.requests, cancel == 'none' ? ['first', 'first'] : ['first']);
+      expect(skips, isEmpty);
+      expect(player.playing, cancel == 'none' || cancel == 'replace');
+      if (cancel == 'replace') expect(h.currentSong?['ytid'], 'local:new');
+    });
+  }
+
+  test('online refusal holds first entry until user retries it', () async {
+    offlineMode.value = false;
+    final h = handler as _TestHandler;
+    const id = '0pelFNW5OYc';
+    h.failures[id] = Exception('Video returned 403');
+    final hold = h.playbackHolds.first;
+    await h.addPlaylistToQueue([_online(id), _online('b')], replace: true);
+    final attempt = await hold.timeout(const Duration(seconds: 1));
+    expect(h.requests, [id]);
+    expect(h.currentQueueIndex, 0);
+    expect(skips, isEmpty);
+    expect(app.logger.logs, contains('queue.refused video=0pelFNW5OYc'));
+    h.failures.clear();
+    await h.retryHeldPlayback(attempt);
+    expect(player.playing, isTrue);
+    expect(h.currentQueueIndex, 0);
+    expect(player.attemptedUris.single, contains('/0pelFNW5OYc/'));
+  });
+
+  test('unknown errors cannot skip an entire playlist', () async {
+    offlineMode.value = false;
+    final h = handler as _TestHandler;
+    for (final id in ['a', 'b', 'c', 'd']) {
+      h.failures[id] = StateError('unknown');
+    }
+    final hold = h.playbackHolds.first;
+    await h.addPlaylistToQueue(
+      ['a', 'b', 'c', 'd'].map(_online).toList(),
+      replace: true,
+    );
+    await hold.timeout(const Duration(seconds: 1));
+    expect(h.requests, ['a', 'b', 'c']);
+    expect(h.currentQueueIndex, 2);
+    expect(skips, hasLength(2));
+    expect(player.playing, isFalse);
+  });
 
   test(
     'three network failures hold queue, retry stays on same entry',

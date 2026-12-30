@@ -85,6 +85,7 @@ class StreamClient {
       bool fullManifest = false,
       List<YoutubeApiClient>? ytClients,
       int retryBudget = 5,
+      void Function(String stage)? onStage,
       bool requireWatchPage = true}) async {
     assert(ytClients == null || ytClients.isNotEmpty,
         'ytClients cannot be an empty list');
@@ -128,6 +129,8 @@ class StreamClient {
             videoId,
             client,
             requireWatchPage: requireWatchPage,
+            watchRetryBudget: retryBudget,
+            onStage: onStage,
             reportVerifiedFormats: (count) => verifiedFormatCount = count,
           ).toList();
           if (streams.isEmpty) {
@@ -139,14 +142,21 @@ class StreamClient {
           // Must use the same User-Agent/headers the client used to obtain
           // this URL, or googlevideo.com will return 403 even for a
           // perfectly valid, PO-Token-exempt stream.
+          onStage?.call('validation_head');
           final response = await _httpClient.head(
             streams.first.url,
             headers: clientRequestHeaders(client),
           );
-          if (response.statusCode == 403) {
-            throw YoutubeExplodeException(
-              'Video $videoId returned 403 (stream: ${streams.first.tag})',
-            );
+          final status = response.statusCode;
+          if (status == 429) {
+            throw RequestLimitExceededException('Stream validation HTTP 429');
+          }
+          if (status >= 500) {
+            throw TransientFailureException('Stream validation HTTP $status');
+          }
+          if (status >= 400) {
+            throw FatalFailureException(
+                'Stream validation HTTP $status', status);
           }
           uniqueStreams.addAll(streams);
           verifiedPlayableResponse |= streams.length == verifiedFormatCount &&
@@ -290,11 +300,16 @@ class StreamClient {
 
   Stream<StreamInfo> _getStream(VideoId videoId, YoutubeApiClient ytClient,
       {required bool requireWatchPage,
+      required int watchRetryBudget,
+      void Function(String stage)? onStage,
       required void Function(int) reportVerifiedFormats}) async* {
     WatchPage? watchPage;
     if (requireWatchPage) {
-      watchPage = await WatchPage.get(_httpClient, videoId.value);
+      onStage?.call('watch_page');
+      watchPage = await WatchPage.get(_httpClient, videoId.value,
+          retryBudget: watchRetryBudget);
     }
+    onStage?.call('player_response');
     final playerResponse = await _controller
         .getPlayerResponse(videoId, ytClient, watchPage: watchPage);
 
@@ -324,6 +339,7 @@ class StreamClient {
         !playerResponse.streams.any((stream) => stream.isDrmProtected)) {
       reportVerifiedFormats(playerResponse.streams.length);
     }
+    onStage?.call('manifest');
     yield* _parseStreamInfo(playerResponse.streams,
         watchPage: watchPage, videoId: videoId, ytClient: ytClient);
 

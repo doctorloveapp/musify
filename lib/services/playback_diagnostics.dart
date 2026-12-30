@@ -4,13 +4,10 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:musify/services/logger_service.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 final _videoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
-final _httpStatus = RegExp(
-  r'\b(?:HTTP(?:/\d(?:\.\d)?)?|status(?: code)?|response code|returned)[:= ]+([45]\d{2})\b',
-  caseSensitive: false,
-);
 
 String _category(Object error) => switch (error) {
   RequestLimitExceededException() => 'rate_limit',
@@ -23,6 +20,9 @@ String _category(Object error) => switch (error) {
   PlayerException() => 'player',
   FormatException() => 'invalid_response',
   TypeError() => 'type_mismatch',
+  StateError() => 'invalid_state',
+  RangeError() => 'invalid_range',
+  ArgumentError() => 'invalid_argument',
   YoutubeExplodeException() => 'catalog',
   _ => 'other',
 };
@@ -39,15 +39,11 @@ extension PlaybackDiagnostics on Logger {
     String? client,
     String? reason,
     String? playability,
+    String? stage,
+    Duration? elapsed,
   }) {
     final code = error is PlayerException ? error.code : null;
-    final status = error is FatalFailureException
-        ? error.statusCode.toString()
-        : code != null && code >= 400 && code < 600
-        ? code.toString()
-        : error == null
-        ? null
-        : _httpStatus.firstMatch(error.toString())?.group(1);
+    final status = error == null ? null : streamHttpStatus(error);
     final rawStatus =
         playability ??
         (error is VideoUnplayableException ? error.playabilityStatus : null);
@@ -78,6 +74,8 @@ extension PlaybackDiagnostics on Logger {
         if (code != null) 'playerCode=$code',
         if (status != null) 'http=$status',
         if (consecutive != null) 'temporaryFailures=$consecutive',
+        if (stage != null) 'stage=$stage',
+        if (elapsed != null) 'elapsedMs=${elapsed.inMilliseconds}',
       ].join(' '),
     );
   }

@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:http_parser/http_parser.dart';
-import 'package:musify/services/proxy_endpoint.dart';
 import 'package:musify/services/logger_service.dart';
+import 'package:musify/services/proxy_endpoint.dart';
+import 'package:musify/services/stream_requests.dart';
 import 'package:musify/services/youtube_stream_policy.dart';
 import 'package:youtube_explode_dart/src/retry.dart';
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
@@ -21,7 +21,7 @@ StreamManifest _manifest() => StreamManifest([
     'aac',
     'medium',
     [],
-    MediaType('audio', 'mp4'),
+    http.MediaType('audio', 'mp4'),
     null,
   ),
 ]);
@@ -30,6 +30,74 @@ void main() {
   late YoutubeExplode youtube;
   setUp(() => youtube = YoutubeExplode());
   tearDown(() => youtube.close());
+
+  test(
+    '403 then unknown preserves refusal and does not retry or use Producer',
+    () async {
+      final log = Logger();
+      final clients = <YoutubeApiClient>[];
+      final refusal = YoutubeExplodeException(
+        'Video returned 403 (stream: hidden)',
+      );
+      final policy = YouTubeStreamPolicy(
+        diagnostics: log,
+        lookup: (_, _, client) async {
+          clients.add(client);
+          if (clients.length == 1) throw refusal;
+          throw StateError('sensitive raw data');
+        },
+      );
+      await expectLater(
+        recoverStreamLookup<StreamManifest>(
+          first: () => policy.resolveManifest(
+            youtube,
+            '0pelFNW5OYc',
+            advancedEnabled: true,
+            timeout: const Duration(seconds: 2),
+          ),
+          current: () => true,
+          delay: Duration.zero,
+          retry: (_) async => fail('no automatic retry'),
+        ),
+        throwsA(same(refusal)),
+      );
+      expect(clients, [YoutubeApiClient.visionOs, YoutubeApiClient.android]);
+      expect(log.logs, contains('http=403'));
+      expect(log.logs, contains('cause=invalid_state'));
+      expect(log.logs, isNot(contains('hidden')));
+      expect(log.logs, isNot(contains('sensitive raw data')));
+    },
+  );
+
+  for (final advanced in [true, false]) {
+    test(
+      'real watch page refusal has stage and no nested retry, advanced=$advanced',
+      () async {
+        final log = Logger();
+        var calls = 0;
+        final client = YoutubeExplode(
+          httpClient: YoutubeHttpClient(
+            MockClient((request) async {
+              calls++;
+              return http.Response('denied', 403, request: request);
+            }),
+          ),
+        );
+        addTearDown(client.close);
+        await expectLater(
+          YouTubeStreamPolicy(diagnostics: log).resolveManifest(
+            client,
+            'abcdefghijk',
+            advancedEnabled: advanced,
+            timeout: const Duration(seconds: 3),
+          ),
+          throwsA(isA<FatalFailureException>()),
+        );
+        expect(calls, 1);
+        expect(log.logs, contains('http=403 stage=watch_page elapsedMs='));
+      },
+    );
+  }
 
   test(
     'reports rejected playability and fallback exclusion without server text',
@@ -185,13 +253,13 @@ void main() {
 
   test('versioned cache restores URL and safe headers as one context', () {
     final uri = _manifest().audioOnly.first.url;
-    final policy = YouTubeStreamPolicy();
-    policy.remember(uri, {
-      'User-Agent': 'test-client',
-      'authorization': 'discard',
-      'cookie': 'discard',
-      'referer': 'bad\r\nheader',
-    });
+    final policy = YouTubeStreamPolicy()
+      ..remember(uri, {
+        'User-Agent': 'test-client',
+        'authorization': 'discard',
+        'cookie': 'discard',
+        'referer': 'bad\r\nheader',
+      });
     final record = policy.cacheRecord(uri);
     final restored = YouTubeStreamPolicy();
     expect(restored.restoreRecord(record), uri.toString());
@@ -242,10 +310,11 @@ void main() {
         'user-agent': 'test',
       });
     }
-    policy.headersFor(first);
-    policy.remember(Uri.https('r1.googlevideo.com', '/256'), {
-      'user-agent': 'test',
-    });
+    policy
+      ..headersFor(first)
+      ..remember(Uri.https('r1.googlevideo.com', '/256'), {
+        'user-agent': 'test',
+      });
     expect(policy.headersFor(first), isNotEmpty);
     expect(policy.headersFor(Uri.https('r1.googlevideo.com', '/1')), isEmpty);
   });
